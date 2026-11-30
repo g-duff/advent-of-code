@@ -5,9 +5,9 @@
     "outDir": "./dist/",
     "baseUrl": "./",
     "allowImportingTsExtensions": true,
-    "verbatimModuleSyntax": true
+    "verbatimModuleSyntax": true,
     "erasableSyntaxOnly": true,
-    "paths" : {
+    "paths": {
       "#src/*": ["./src/*"]
     }
   },

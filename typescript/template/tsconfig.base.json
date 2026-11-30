@@ -28,7 +28,7 @@
     // error out if import and file system have a casing mismatch. Recommended by TS
     "forceConsistentCasingInFileNames": true,
     "noImplicitAny": true,
-    "types": ["jest", "node"],
+    "types": ["node"],
     "composite": true,
     "resolveJsonModule": true,
   }
