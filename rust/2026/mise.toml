@@ -1,0 +1,23 @@
+[tools]
+rust = "latest"
+rust-analyzer = "2026-11-30"
+
+[tasks.build]
+description = "Build the project"
+run = "cargo build"
+
+[tasks.test]
+description = "Run tests"
+run = "cargo test"
+
+[tasks.run]
+description = "Run the project"
+run = "cargo run"
+
+[tasks.lint]
+description = "Run clippy lints"
+run = "cargo clippy -- -D warnings"
+
+[tasks.fmt]
+description = "Format code"
+run = "cargo fmt"
