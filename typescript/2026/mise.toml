@@ -1,0 +1,14 @@
+[tools]
+# Node.js 26 LTS ("Lithium")
+node = "26"
+
+# TypeScript 7's native compiler also serves as the LSP (tsc --lsp --stdio)
+"npm:typescript" = "latest"
+
+# [env]
+# # Expose local project binaries on PATH automatically
+# _.path = ["{{config_root}}/node_modules/.bin"]
+
+[tasks.typecheck]
+description = "Run TypeScript compiler check"
+run = "tsc --noEmit"

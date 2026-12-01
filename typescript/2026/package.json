@@ -1,0 +1,23 @@
+{
+  "name": "advent-of-code-2026",
+  "version": "0.0.0",
+  "description": "Advent of Code 2026",
+  "license": "UNLICENSED",
+  "author": "",
+  "type": "module",
+  "module": "esnext",
+  "imports": {
+    "#src/*": "./src/*"
+  },
+  "engines": {
+    "node": ">=25.2.1"
+  },
+  "scripts": {
+    "fmt": "prettier --write ."
+  },
+  "devDependencies": {
+    "@types/node": "^26.6.11",
+    "prettier": "3.10.1",
+    "typescript": "^7.0.2"
+  }
+}
