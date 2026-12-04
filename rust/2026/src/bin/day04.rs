@@ -1,47 +1,36 @@
 use std::fs;
 
-use std::collections::{HashMap, HashSet};
+const WILDCARD: char = '?';
 
 fn main() {
     let input = fs::read_to_string("./data/day04.input").unwrap();
 
-    let pt1: usize = input.lines().map(|line| solve_row(&line.chars().collect::<Vec<_>>())).sum();
+    let pt1: usize = input
+        .lines()
+        .map(|line| find_minimum_period(&line.chars().collect::<Vec<_>>()))
+        .sum();
     println!("Part 1: {pt1}");
 
-    let pt2 = solve_row( &input.replace('\n', "").chars().collect::<Vec<_>>());
+    let pt2 = find_minimum_period(&input.replace('\n', "").chars().collect::<Vec<_>>());
     println!("Part 2: {pt2}");
 }
 
-
-fn solve_row(barcode: &[char]) -> usize {
-
+fn find_minimum_period(barcode: &[char]) -> usize {
     let len = barcode.len();
+    (1..len)
+        .find(|&period| is_barcode_period_valid(barcode, period))
+        .unwrap_or(len)
+}
 
-    let mut minn = len;
+fn is_barcode_period_valid(barcode: &[char], period: usize) -> bool {
+    (0..period)
+        .map(|offset| barcode.iter().copied().skip(offset).step_by(period))
+        .all(is_column_consistent)
+}
 
-    for radix in (1..(len)).rev() {
-
-        let candidates = (0..len)
-            .map(|idx| (idx, idx%radix))
-            .fold(HashMap::new(), |mut acc: HashMap<usize, Vec<usize>>, (idx_linear, idx_looping)| {
-                acc.entry(idx_looping).or_insert(vec![]).push(idx_linear);
-                acc
-            });
-
-        if candidates.iter().all(|(idx_looping, idxes_linear)| {
-            let mut seen = idxes_linear.iter().map(|idx| barcode[*idx]).collect::<HashSet<char>>();
-            seen.insert(barcode[*idx_looping]);
-            seen.take(&'?'); 
-
-            let s = seen.len();
-
-            s==1 || s==0
-        }) {
-            minn = radix;
-        }
-    }
-
-    minn
+fn is_column_consistent(col: impl Iterator<Item = char>) -> bool {
+    let mut remaining = col.filter(|&c| c != WILDCARD);
+    remaining.next().is_none_or(|cc| remaining.all(|r| r == cc))
 }
 
 #[cfg(test)]
@@ -56,7 +45,7 @@ mod tests {
         let input: &str = "rgbrgbrgbr";
 
         // When
-        let ans = solve_row(&input.chars().collect::<Vec<char>>());
+        let ans = find_minimum_period(&input.chars().collect::<Vec<char>>());
 
         // Then
         assert_eq!(ans, 3);
@@ -66,11 +55,10 @@ mod tests {
     fn part1_row1() {
         // Given
         #[rustfmt::skip]
-        // 1 "?rv"
         let input: &str = "?rv";
 
         // When
-        let ans = solve_row(&input.chars().collect::<Vec<char>>());
+        let ans = find_minimum_period(&input.chars().collect::<Vec<char>>());
 
         // Then
         assert_eq!(ans, 2);
@@ -80,11 +68,10 @@ mod tests {
     fn part1_row2() {
         // Given
         #[rustfmt::skip]
-        // 2 "o??v???y"
         let input: &str = "o??v???y";
 
         // When
-        let ans = solve_row(&input.chars().collect::<Vec<char>>());
+        let ans = find_minimum_period(&input.chars().collect::<Vec<char>>());
 
         // Then
         assert_eq!(ans, 5);
@@ -94,11 +81,10 @@ mod tests {
     fn part1_row3() {
         // Given
         #[rustfmt::skip]
-        // 3 "??bg?v??"
         let input: &str = "??bg?v??";
 
         // When
-        let ans = solve_row(&input.chars().collect::<Vec<char>>());
+        let ans = find_minimum_period(&input.chars().collect::<Vec<char>>());
 
         // Then
         assert_eq!(ans, 4);
@@ -108,11 +94,10 @@ mod tests {
     fn part1_row4() {
         // Given
         #[rustfmt::skip]
-        // 4 "??b?????"
         let input: &str = "??b?????";
 
         // When
-        let ans = solve_row(&input.chars().collect::<Vec<char>>());
+        let ans = find_minimum_period(&input.chars().collect::<Vec<char>>());
 
         // Then
         assert_eq!(ans, 1);
@@ -125,7 +110,7 @@ mod tests {
         let input: &str = "???";
 
         // When
-        let ans = solve_row(&input.chars().collect::<Vec<char>>());
+        let ans = find_minimum_period(&input.chars().collect::<Vec<char>>());
 
         // Then
         assert_eq!(ans, 1);
