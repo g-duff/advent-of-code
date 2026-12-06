@@ -10,8 +10,8 @@ fn main() -> Result<(), Box<dyn error::Error>> {
 
     let input = fs::read_to_string("./data/day06.input").unwrap();
 
-    // let pt1 = solve_pt1(&input);
-    // println!("Part 1: {pt1}");
+    let pt1 = solve_pt1(&input);
+    println!("Part 1: {pt1}");
 
     let items = input
         .lines()
@@ -31,8 +31,90 @@ fn main() -> Result<(), Box<dyn error::Error>> {
             acc
         });
 
-    rebuild_grid(items,nodes);
+    let grid = rebuild_grid(items,nodes);
+    solve_pt2(grid);
     Ok(())
+}
+
+fn solve_pt2(grid: Vec<Vec<i32>>) {
+
+
+    let target_coords = [
+        (1 , 47,30),
+        (2 , 29,59),
+        (3 , 56,35),
+
+    ];
+
+    let mut source_coords: Vec<(i32, i32,i32)> = vec![(0,0,0);4];
+    for (r, row) in grid.iter().enumerate() {
+        for (c, val) in row.iter().enumerate() {
+            if [1,2,3,2026].contains(val) {
+                debug!("val: {val}, row: {r}, col: {c}");
+                match val {
+                    1 => source_coords[0] = (*val, r as i32,c as i32),
+                    2 => source_coords[1] = (*val, r as i32,c as i32),
+                    3 => source_coords[2] = (*val, r as i32,c as i32),
+                    2026 => source_coords[3] = (*val, r as i32,c as i32),
+                    _ => panic!("value not searched for"),
+                }
+            }
+        }
+    }
+
+    for (val,r,c) in source_coords.iter() {
+        info!("val: {val}, row: {r}, col: {c}");
+    }
+
+    let u1 = [
+        source_coords[1].1-source_coords[0].1,
+        source_coords[1].2-source_coords[0].2
+    ];
+
+    let u2 = [
+        source_coords[2].1-source_coords[0].1,
+        source_coords[2].2-source_coords[0].2
+    ];
+
+
+    let v1 = [
+        target_coords[1].1-target_coords[0].1,
+        target_coords[1].2-target_coords[0].2
+    ];
+
+    let v2 = [
+        target_coords[2].1-target_coords[0].1,
+        target_coords[2].2-target_coords[0].2
+    ];
+    let determinent = u1[0] * u2[1] - u2[0] * u1[1];
+    assert_ne!(determinent, 0, "reference lights are collinear");
+
+    // adjugate of U (columns u1, u2) and the matrix V (columns v1, v2)
+    let u_adjugate = [[u2[1], -u2[0]], [-u1[1], u1[0]]];
+    let v_columns = [[v1[0], v2[0]], [v1[1], v2[1]]];
+
+    // orientation = V · adj(U) / det(U), kept in integers
+    let orientation: [[i32; 2]; 2] = [0usize, 1].map(|row| {
+        [0usize, 1].map(|col| {
+            let numerator = v_columns[row][0] * u_adjugate[0][col]
+                + v_columns[row][1] * u_adjugate[1][col];
+            assert_eq!(numerator % determinent, 0, "grid is not a rigid image of the targets");
+            numerator / determinent
+        })
+    });
+    assert!(orientation.iter().flatten().all(|entry| entry.abs() <= 1));
+    debug!("orientation: {orientation:?}");
+
+    // move light 2026 by its offset from light 1, oriented, then add light 1's target
+    let (_, anchor_row, anchor_col) = source_coords[0];
+    let (_, anchor_x, anchor_y) = target_coords[0];
+    let (_, row_2026, col_2026) = source_coords[3];
+    let offset = [row_2026 - anchor_row, col_2026 - anchor_col];
+
+    let x = anchor_x + orientation[0][0] * offset[0] + orientation[0][1] * offset[1];
+    let y = anchor_y + orientation[1][0] * offset[0] + orientation[1][1] * offset[1];
+    println!("Part 2: {x},{y}");
+
 }
 
 fn solve_pt1(input: &str) -> i32 {
