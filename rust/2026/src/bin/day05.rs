@@ -1,4 +1,4 @@
-use std::fs;
+use std::{fs, num, str};
 
 use std::collections::HashSet;
 
@@ -12,86 +12,53 @@ enum Button {
     Backspace,
 }
 
-fn main() {
+fn main() -> Result<(), ParseButtonError> {
     let input = fs::read_to_string("./data/day05.input").unwrap();
 
-    let pt1_generate_candidates = part_1(&input);
-    println!("Part 1 - generate candidates: {pt1_generate_candidates}");
+    let buttons = parse(&input)?;
 
-    let buttons = parse(&input);
-    let pt1_recursion: i32 = step_pt1(&buttons, 0, 0).iter().sum();
-    println!("Part 1 - recursion: {pt1_recursion}");
+    let pt1 = solve_pt1(&buttons);
+    println!("Part 1 {pt1}");
 
-    let pt1 = part_1(&input);
-    println!("Part 1: {pt1}");
-
-    let buttons = parse(&input);
     let pt2: i32 = solve_pt2(&buttons);
     println!("Part 2: {pt2}");
+    Ok(())
 }
 
-fn part_1(input: &str) -> i32 {
-    let buttons = parse(input);
+fn solve_pt1(buttons: &[Button]) -> i32 {
+    (0..3)
+        .fold(HashSet::from([0]), |last_frontier, _step| {
+            expand_reached(buttons, &last_frontier)
+        })
+        .iter()
+        .sum()
+}
 
-    let len = buttons.len();
-
-    let single_push_candidates = 0..len;
-    let double_push_candidates = (0..len).flat_map(|i| (0..len).map(move |j| (i, j)));
-    let triple_push_candidates =
-        (0..len).flat_map(|i| (0..len).flat_map(move |j| (0..len).map(move |k| (i, j, k))));
-
-    let single_push_values = single_push_candidates
-        .map(|i| press(&buttons[i], 0))
-        .collect::<HashSet<i32>>();
-    let double_push_values = double_push_candidates
-        .map(|(i, j)| press(&buttons[i], press(&buttons[j], 0)))
-        .collect::<HashSet<i32>>();
-    let triple_push_values = triple_push_candidates
-        .map(|(i, j, k)| press(&buttons[i], press(&buttons[j], press(&buttons[k], 0))))
-        .collect::<HashSet<i32>>();
-
-    let single_double = single_push_values
-        .union(&double_push_values)
+fn expand_reached(buttons: &[Button], last_frontier: &HashSet<i32>) -> HashSet<i32> {
+    last_frontier
+        .iter()
         .copied()
-        .collect::<HashSet<i32>>();
-
-    single_double.union(&triple_push_values).sum()
+        .flat_map(|val| press_all(buttons, val))
+        .chain(last_frontier.clone())
+        .collect::<HashSet<i32>>()
 }
 
 fn solve_pt2(buttons: &[Button]) -> i32 {
-    let mut nodes: HashSet<i32> = HashSet::new();
-    let mut explored: HashSet<i32> = HashSet::new();
+    let mut explored: HashSet<i32> = HashSet::from([0]);
     let mut to_explore: Vec<i32> = vec![0];
 
     while let Some(prev) = to_explore.pop() {
-        for button in buttons {
-            let res = press(button, prev);
-            explored.insert(prev);
-            if res <= 9999 {
-                nodes.insert(res);
-                if !explored.contains(&res) {
-                    to_explore.push(res);
-                }
+        press_all(buttons, prev).for_each(|res| {
+            if res <= 9999 && explored.insert(res) {
+                to_explore.push(res);
             }
-        }
+        })
     }
-
     explored.iter().sum()
 }
 
-fn step_pt1(buttons: &[Button], cook_time: i32, presses: i32) -> HashSet<i32> {
-    buttons
-        .iter()
-        .map(|button| {
-            let next_cook_time = press(button, cook_time);
-            if presses + 1 > 3 {
-                return HashSet::from([cook_time]);
-            }
-            step_pt1(buttons, next_cook_time, presses + 1)
-        })
-        .fold(HashSet::new(), |acc, s| {
-            s.union(&acc).copied().collect::<HashSet<i32>>()
-        })
+fn press_all(buttons: &[Button], value: i32) -> impl Iterator<Item = i32> {
+    buttons.iter().map(move |b| press(b, value))
 }
 
 fn press(button: &Button, value: i32) -> i32 {
@@ -99,10 +66,10 @@ fn press(button: &Button, value: i32) -> i32 {
         Button::Appender { x } => value * 10 + x,
         Button::Multiply { x } => value * x,
         Button::Divide { x } => {
-            if value == 0 {
-                0
-            } else {
+            if value.is_positive() {
                 value / x
+            } else {
+                0
             }
         }
         Button::Replace { from, to } => value
@@ -112,44 +79,60 @@ fn press(button: &Button, value: i32) -> i32 {
             .unwrap(),
         Button::Octal => format!("{value:o}").parse::<i32>().unwrap(),
         Button::Backspace => {
-            if value == 0 {
-                0
-            } else {
+            if value.is_positive() {
                 value / 10
+            } else {
+                0
             }
         }
     }
 }
 
-fn parse(input: &str) -> Vec<Button> {
+#[derive(Debug, PartialEq, Eq)]
+struct ParseButtonError;
+
+impl From<num::ParseIntError> for ParseButtonError {
+    fn from(_err: num::ParseIntError) -> ParseButtonError {
+        ParseButtonError
+    }
+}
+
+impl str::FromStr for Button {
+    type Err = ParseButtonError;
+
+    fn from_str(input: &str) -> Result<Button, ParseButtonError> {
+        let button_inner = input
+            .strip_prefix('[')
+            .ok_or(ParseButtonError)?
+            .strip_suffix(']')
+            .ok_or(ParseButtonError)?;
+
+        if button_inner == "bksp" {
+            Ok(Button::Backspace)
+        } else if button_inner == "oct" {
+            Ok(Button::Octal)
+        } else if let Some((fromstr, tostr)) = button_inner.split_once("->") {
+            let from = fromstr.parse::<i32>()?;
+            let to = tostr.parse::<i32>()?;
+            Ok(Button::Replace { from, to })
+        } else if let Some(numstr) = button_inner.strip_prefix("/") {
+            let x = numstr.parse::<i32>()?;
+            Ok(Button::Divide { x })
+        } else if let Some(numstr) = button_inner.strip_prefix("*") {
+            let x = numstr.parse::<i32>()?;
+            Ok(Button::Multiply { x })
+        } else {
+            let x = button_inner.parse::<i32>()?;
+            Ok(Button::Appender { x })
+        }
+    }
+}
+
+fn parse(input: &str) -> Result<Vec<Button>, ParseButtonError> {
     input
         .split_whitespace()
-        .map(|b| {
-            if b == "[bksp]" {
-                Button::Backspace
-            } else if b == "[oct]" {
-                Button::Octal
-            } else if b.contains("->") {
-                let numstr = b.replace("[", "").replace("]", "");
-                let nums = numstr.split("->").collect::<Vec<_>>();
-                let from = nums[0].parse::<i32>().unwrap();
-                let to = nums[1].parse::<i32>().unwrap();
-                Button::Replace { from, to }
-            } else if b.contains("/") {
-                let numstr = b.replace("[", "").replace("]", "").replace("/", "");
-                let x = numstr.parse::<i32>().unwrap();
-                Button::Divide { x }
-            } else if b.contains("*") {
-                let numstr = b.replace("[", "").replace("]", "").replace("*", "");
-                let x = numstr.parse::<i32>().unwrap();
-                Button::Multiply { x }
-            } else {
-                let numstr = b.replace("[", "").replace("]", "");
-                let x = numstr.parse::<i32>().unwrap();
-                Button::Appender { x }
-            }
-        })
-        .collect()
+        .map(|b| b.parse::<Button>())
+        .collect::<Result<Vec<_>, _>>()
 }
 
 #[cfg(test)]
@@ -158,12 +141,12 @@ mod tests {
     use super::*;
 
     #[test]
-    fn parsing() {
+    fn parsing() -> Result<(), ParseButtonError> {
         // Given
         let input = "[9] [*9] [/2] [1->9] [oct] [bksp]";
 
         // When
-        let parsed = parse(input);
+        let parsed = parse(input)?;
 
         // Then
         assert_eq!(parsed[0], Button::Appender { x: 9 });
@@ -172,6 +155,7 @@ mod tests {
         assert_eq!(parsed[3], Button::Replace { from: 1, to: 9 });
         assert_eq!(parsed[4], Button::Octal);
         assert_eq!(parsed[5], Button::Backspace);
+        Ok(())
     }
 
     #[test]
@@ -180,35 +164,65 @@ mod tests {
         let input = "[9] [*9] [/2] [1->9] [oct] [bksp]";
 
         // When
-        let pt1 = part_1(input);
+        let buttons = parse(input).unwrap();
+        let pt1 = solve_pt1(&buttons);
 
         // Then
         assert_eq!(pt1, 4268);
     }
 
     #[test]
-    fn test_part_1_recurse() {
+    fn test_part_1_nines() -> Result<(), ParseButtonError> {
+        // Given
+        let input = "[9] [9] [9]";
+
+        // When
+        let buttons = parse(input)?;
+        let pt1 = solve_pt1(&buttons);
+
+        // Then
+        assert_eq!(pt1, 1107);
+        Ok(())
+    }
+
+    #[test]
+    fn test_part_1_recurse() -> Result<(), ParseButtonError> {
         // Given
         let input = "[9] [*9] [/2] [1->9] [oct] [bksp]";
 
         // When
-        let buttons = parse(input);
+        let buttons = parse(input)?;
         let pt1: i32 = step_pt1(&buttons, 0, 0).iter().sum();
 
         // Then
         assert_eq!(pt1, 4268);
+        Ok(())
     }
 
     #[test]
-    fn test_part_2() {
+    fn test_part_2() -> Result<(), ParseButtonError> {
         // Given
         let input = "[9] [*9] [/2] [1->9] [oct] [bksp]";
 
         // When
-        let buttons = parse(input);
+        let buttons = parse(input)?;
         let ans: i32 = solve_pt2(&buttons);
 
         // Then
         assert_eq!(ans, 35332647);
+        Ok(())
+    }
+
+    fn step_pt1(buttons: &[Button], cook_time: i32, presses: i32) -> HashSet<i32> {
+        press_all(buttons, cook_time)
+            .map(|next_cook_time| {
+                if presses + 1 > 3 {
+                    return HashSet::from([cook_time]);
+                }
+                step_pt1(buttons, next_cook_time, presses + 1)
+            })
+            .fold(HashSet::new(), |acc, s| {
+                s.union(&acc).copied().collect::<HashSet<i32>>()
+            })
     }
 }
