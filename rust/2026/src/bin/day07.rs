@@ -1,4 +1,4 @@
-use std::collections::HashMap;
+use std::collections::{HashMap, HashSet};
 use std::{fs, str};
 
 use anyhow::{Context, Error, Result};
@@ -45,7 +45,7 @@ fn main() -> Result<()> {
         .collect();
 
     let pt1 = find_location(&graph, "SHOVEL")?;
-    println!("Part 1: {pt1:?}");
+    info!("Part 1: {pt1:?}");
 
     let targets: Vec<Target> = input
         .lines()
@@ -61,23 +61,106 @@ fn main() -> Result<()> {
         .collect();
     let entailment = part_2_experiment(&targets, facts, 0);
 
-    let unresolved = targets.iter().filter(|&t| {
-        match &t.instruction {
-            Instruction::At {at_coords: _ } => entailment.contains_key(&t.loc),
-            Instruction::Between {loc_a, loc_b } => entailment.contains_key(&t.loc) && entailment.contains_key(loc_a) && entailment.contains_key(loc_b),
-            Instruction::From { source, distance: _ } => entailment.contains_key(source) && entailment.contains_key(&t.loc),
+    let unresolved = targets.iter().filter(|&t| match &t.instruction {
+        Instruction::At { at_coords: _ } => entailment.contains_key(&t.loc),
+        Instruction::Between { loc_a, loc_b } => {
+            entailment.contains_key(&t.loc)
+                && entailment.contains_key(loc_a)
+                && entailment.contains_key(loc_b)
         }
+        Instruction::From {
+            source,
+            distance: _,
+        } => entailment.contains_key(source) && entailment.contains_key(&t.loc),
     });
 
     for u in unresolved {
-        println!("Unresolved: {u:?}");
+        info!("Unresolved: {u:?}");
     }
 
+    let z3_program = format_z3_program(&targets);
+    println!("{z3_program}");
 
     Ok(())
 }
 
-fn part_2_experiment(targets: &[Target], mut facts: HashMap<String, Coordinates>, depth: usize) -> HashMap<String, Coordinates> {
+fn format_z3_program(targets: &[Target]) -> String {
+    let imports = String::from("from z3 import And, Int, Solver, sat");
+
+    let variables_vals: HashSet<String> = targets
+        .iter()
+        .flat_map(|t| {
+            let var_name = t.loc.clone();
+            match &t.instruction {
+                Instruction::At { at_coords: _ } => vec![var_name],
+                Instruction::Between { loc_a, loc_b } => {
+                    vec![var_name, loc_a.clone(), loc_b.clone()]
+                }
+                Instruction::From {
+                    source,
+                    distance: _,
+                } => vec![var_name.clone(), source.clone()],
+            }
+        })
+        .collect();
+
+    let variables: String = variables_vals
+        .iter()
+        .flat_map(|var| {
+            [
+                format!("{var}_x = Int(\"{var}_x\")"),
+                format!("{var}_y = Int(\"{var}_y\")"),
+            ]
+        })
+        .collect::<Vec<_>>()
+        .join("\n");
+
+    let solver = String::from("s = Solver()");
+
+    let statements = targets
+        .iter()
+        .flat_map(|t| {
+            let var_name = t.loc.clone();
+            match &t.instruction {
+                Instruction::At {
+                    at_coords: Coordinates { x, y },
+                } => vec![
+                    format!("{var_name}_x == {x}"),
+                    format!("{var_name}_y == {y}"),
+                ],
+                Instruction::Between { loc_a, loc_b } => vec![
+                    format!("2*{var_name}_x == {loc_a}_x + {loc_b}_x"),
+                    format!("2*{var_name}_y == {loc_a}_y + {loc_b}_y"),
+                ],
+                Instruction::From {
+                    source,
+                    distance: Coordinates { x, y },
+                } => vec![
+                    format!("{var_name}_x == {source}_x + {x}"),
+                    format!("{var_name}_y == {source}_y + {y}"),
+                ],
+            }
+        })
+        .map(|line| format!("s.add({line})"))
+        .collect::<Vec<_>>()
+        .join("\n");
+
+    let outputs = [
+        "assert s.check() == sat",
+        "model = s.model()",
+        "print(model[SHOVEL_x], model[SHOVEL_y])",
+        "print(model[X_x], model[X_y])",
+    ]
+    .join("\n");
+
+    [imports, variables, solver, statements, outputs].join("\n")
+}
+
+fn part_2_experiment(
+    targets: &[Target],
+    mut facts: HashMap<String, Coordinates>,
+    depth: usize,
+) -> HashMap<String, Coordinates> {
     if depth > 200 {
         debug!("Targets: {targets:?}");
         return facts;
@@ -105,21 +188,19 @@ fn part_2_experiment(targets: &[Target], mut facts: HashMap<String, Coordinates>
                     let midd = facts.get(&n.loc);
 
                     if let (Some(aa), Some(mid)) = (a, midd) {
-                        let x = 2*mid.x - aa.x;
-                        let y = 2*mid.y - aa.y;
-                        Some((loc_b.to_string(), Coordinates { x, y} ))
+                        let x = 2 * mid.x - aa.x;
+                        let y = 2 * mid.y - aa.y;
+                        Some((loc_b.to_string(), Coordinates { x, y }))
                     } else {
-
                         if let (Some(bb), Some(mid)) = (b, midd) {
-                        let x = 2*mid.x -bb.x;
-                        let y = 2*mid.y-bb.y ;
-                        Some((loc_a.to_string(), Coordinates { x, y} ))
-                    } else {
-                        None
+                            let x = 2 * mid.x - bb.x;
+                            let y = 2 * mid.y - bb.y;
+                            Some((loc_a.to_string(), Coordinates { x, y }))
+                        } else {
+                            None
                         }
                     }
                 }
-
             }
             Instruction::From { distance, source } => {
                 // None
@@ -128,7 +209,7 @@ fn part_2_experiment(targets: &[Target], mut facts: HashMap<String, Coordinates>
                     Some(source_loc) => {
                         let x = source_loc.x + (distance.x);
                         let y = source_loc.y + (distance.y);
-                        Some(( n.loc.to_string(), Coordinates { x, y }))
+                        Some((n.loc.to_string(), Coordinates { x, y }))
                     }
                     None => {
                         let maybe_target_loc = facts.get(&n.loc);
@@ -136,7 +217,7 @@ fn part_2_experiment(targets: &[Target], mut facts: HashMap<String, Coordinates>
                             Some(target_loc) => {
                                 let x = target_loc.x - (distance.x);
                                 let y = target_loc.y - (distance.y);
-                                Some( (source.to_string(), Coordinates { x, y }),)
+                                Some((source.to_string(), Coordinates { x, y }))
                             }
                             None => None,
                         }
@@ -149,15 +230,15 @@ fn part_2_experiment(targets: &[Target], mut facts: HashMap<String, Coordinates>
     let next_n = more_facts.len();
     info!("More facts count: {next_n}");
 
-    for (k,v) in more_facts.iter() {
+    for (k, v) in more_facts.iter() {
         let maybe_known_coords = facts.get(k);
         match maybe_known_coords {
             Some(known_coords) => {
                 assert_eq!(v, known_coords);
-            },
+            }
             None => {
-                facts.insert(k.to_string(),*v);
-            },
+                facts.insert(k.to_string(), *v);
+            }
         };
     }
 
