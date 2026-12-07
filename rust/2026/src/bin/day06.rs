@@ -59,9 +59,9 @@ fn nodes_of(edges: &HashSet<GraphEdge>) -> HashSet<i32> {
 fn solve_pt2(grid: &[Vec<i32>]) {
     // let target_coords = [(47, 30, 1), (29, 59, 2), (56, 35, 3)];
     let target_coords = [
-        Coordinates { x: 47, y: 30 }, 
-        Coordinates { x: 29, y: 59 }, 
-        Coordinates { x: 56, y: 35 }
+        Coordinates { x: 47, y: 30 },
+        Coordinates { x: 29, y: 59 },
+        Coordinates { x: 56, y: 35 },
     ];
 
     let source_positions = [
@@ -70,9 +70,9 @@ fn solve_pt2(grid: &[Vec<i32>]) {
         locate(grid, 3).unwrap(),
     ];
 
-    let position_2026 = locate(grid,2026).unwrap();
+    let position_2026 = locate(grid, 2026).unwrap();
 
-    let Coordinates {x,y} = orient(source_positions, target_coords, position_2026);
+    let Coordinates { x, y } = orient(source_positions, target_coords, position_2026);
 
     println!("Part 2: {x},{y}");
 }
@@ -86,7 +86,6 @@ fn locate(grid: &[Vec<i32>], id: i32) -> Option<GridPosition> {
 }
 
 fn orient(source: [GridPosition; 3], target: [Coordinates; 3], point: GridPosition) -> Coordinates {
-
     let u1 = [
         (source[1].row as i32) - (source[0].row as i32),
         (source[1].col as i32) - (source[0].col as i32),
@@ -97,15 +96,9 @@ fn orient(source: [GridPosition; 3], target: [Coordinates; 3], point: GridPositi
         (source[2].col as i32) - (source[0].col as i32),
     ];
 
-    let v1 = [
-        target[1].x - target[0].x,
-        target[1].y - target[0].y,
-    ];
+    let v1 = [target[1].x - target[0].x, target[1].y - target[0].y];
 
-    let v2 = [
-        target[2].x - target[0].x,
-        target[2].y - target[0].y,
-    ];
+    let v2 = [target[2].x - target[0].x, target[2].y - target[0].y];
     let determinent = u1[0] * u2[1] - u2[0] * u1[1];
     assert_ne!(determinent, 0, "reference lights are collinear");
 
@@ -130,7 +123,7 @@ fn orient(source: [GridPosition; 3], target: [Coordinates; 3], point: GridPositi
     debug!("orientation: {orientation:?}");
 
     // move light 2026 by its offset from light 1, oriented, then add light 1's target
-    let anchor_row  = source[0].row as i32;
+    let anchor_row = source[0].row as i32;
     let anchor_col = source[0].col as i32;
 
     let anchor_x = target[0].x;
@@ -139,13 +132,12 @@ fn orient(source: [GridPosition; 3], target: [Coordinates; 3], point: GridPositi
     let row_2026 = point.row as i32;
     let col_2026 = point.col as i32;
 
-
     let offset = [row_2026 - anchor_row, col_2026 - anchor_col];
 
     let x = anchor_x + orientation[0][0] * offset[0] + orientation[0][1] * offset[1];
     let y = anchor_y + orientation[1][0] * offset[0] + orientation[1][1] * offset[1];
 
-    Coordinates {x,y}
+    Coordinates { x, y }
 }
 
 fn pt1_recurse(edges: &HashSet<GraphEdge>, nodes: &HashSet<i32>) -> i32 {
@@ -198,14 +190,14 @@ fn pt1_recurse(edges: &HashSet<GraphEdge>, nodes: &HashSet<i32>) -> i32 {
 }
 
 fn rebuild_grid(mut edges: HashSet<GraphEdge>, nodes: HashSet<i32>) -> Vec<Vec<i32>> {
-    let corner_nodes = nodes_with_degree(&edges,&nodes,2);
+    let corner_nodes = nodes_with_degree(&edges, &nodes, 2);
     let mut corner_edges = edges
         .iter()
         .filter(|(lhs, rhs)| corner_nodes.contains(lhs) || corner_nodes.contains(rhs))
         .copied()
         .collect::<HashSet<GraphEdge>>();
 
-    let sides_nodes = nodes_with_degree(&edges,&nodes,3);
+    let sides_nodes = nodes_with_degree(&edges, &nodes, 3);
     let mut sides_edges = edges
         .iter()
         .filter(|(lhs, rhs)| sides_nodes.contains(lhs) && sides_nodes.contains(rhs))
@@ -323,8 +315,11 @@ fn rebuild_grid(mut edges: HashSet<GraphEdge>, nodes: HashSet<i32>) -> Vec<Vec<i
     grid
 }
 
-fn nodes_with_degree(edges: &HashSet<(i32, i32)>, nodes: &HashSet<i32>, degree: usize) -> HashSet<i32> {
-
+fn nodes_with_degree(
+    edges: &HashSet<(i32, i32)>,
+    nodes: &HashSet<i32>,
+    degree: usize,
+) -> HashSet<i32> {
     let node_counts: Vec<(i32, usize)> = nodes
         .iter()
         .map(|&node| {
