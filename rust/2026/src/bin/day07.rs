@@ -3,15 +3,15 @@ use std::{fs, str};
 
 use anyhow::{Context, Error, Result};
 use env_logger::Env;
-use log::debug;
+use log::{debug, info};
 
-#[derive(PartialEq, Debug)]
+#[derive(Clone, PartialEq, Debug)]
 struct Target {
     loc: String,
     instruction: Instruction,
 }
 
-#[derive(PartialEq, Debug)]
+#[derive(Clone, PartialEq, Debug)]
 enum Instruction {
     At {
         at_coords: Coordinates,
@@ -26,7 +26,7 @@ enum Instruction {
     },
 }
 
-#[derive(PartialEq, Debug)]
+#[derive(Clone, Copy, PartialEq, Debug)]
 struct Coordinates {
     x: i32,
     y: i32,
@@ -38,17 +38,133 @@ fn main() -> Result<()> {
 
     let input = fs::read_to_string("./data/day07.input").unwrap();
 
-    let graph: HashMap<String, Instruction> = input.lines()
+    let graph: HashMap<String, Instruction> = input
+        .lines()
         .map(|line| line.parse::<Target>().unwrap())
         .map(|t| (t.loc, t.instruction))
-        .collect::<HashMap<String, Instruction>>();
+        .collect();
 
     let pt1 = find_location(&graph, "SHOVEL")?;
     println!("Part 1: {pt1:?}");
 
+    let targets: Vec<Target> = input
+        .lines()
+        .map(|line| line.parse::<Target>().unwrap())
+        .collect::<Vec<Target>>();
+
+    let facts: HashMap<String, Coordinates> = targets
+        .iter()
+        .filter_map(|n| match n.instruction {
+            Instruction::At { at_coords } => Some((n.loc.clone(), at_coords)),
+            _ => None,
+        })
+        .collect();
+    let entailment = part_2_experiment(&targets, facts, 0);
+
+    let unresolved = targets.iter().filter(|&t| {
+        match &t.instruction {
+            Instruction::At {at_coords: _ } => entailment.contains_key(&t.loc),
+            Instruction::Between {loc_a, loc_b } => entailment.contains_key(&t.loc) && entailment.contains_key(loc_a) && entailment.contains_key(loc_b),
+            Instruction::From { source, distance: _ } => entailment.contains_key(source) && entailment.contains_key(&t.loc),
+        }
+    });
+
+    for u in unresolved {
+        println!("Unresolved: {u:?}");
+    }
+
+
     Ok(())
 }
 
+fn part_2_experiment(targets: &[Target], mut facts: HashMap<String, Coordinates>, depth: usize) -> HashMap<String, Coordinates> {
+    if depth > 200 {
+        debug!("Targets: {targets:?}");
+        return facts;
+    }
+
+    let facts_count = facts.len();
+    info!("Facts count: {facts_count}");
+
+    let more_facts: HashMap<String, Coordinates> = targets
+        .iter()
+        .filter_map(|n| match &n.instruction {
+            Instruction::At { at_coords: _ } => None,
+            Instruction::Between { loc_a, loc_b } => {
+                // None
+                let a = facts.get(loc_a);
+                let b = facts.get(loc_b);
+
+                // Calculate midpoint
+                if let (Some(aa), Some(bb)) = (a, b) {
+                    let x = aa.x + (bb.x - aa.x) / 2;
+                    let y = aa.y + (bb.y - aa.y) / 2;
+                    Some((n.loc.to_string(), Coordinates { x, y }))
+                } else {
+                    // Try to get the midpoint
+                    let midd = facts.get(&n.loc);
+
+                    if let (Some(aa), Some(mid)) = (a, midd) {
+                        let x = 2*mid.x - aa.x;
+                        let y = 2*mid.y - aa.y;
+                        Some((loc_b.to_string(), Coordinates { x, y} ))
+                    } else {
+
+                        if let (Some(bb), Some(mid)) = (b, midd) {
+                        let x = 2*mid.x -bb.x;
+                        let y = 2*mid.y-bb.y ;
+                        Some((loc_a.to_string(), Coordinates { x, y} ))
+                    } else {
+                        None
+                        }
+                    }
+                }
+
+            }
+            Instruction::From { distance, source } => {
+                // None
+                let maybe_source_loc = facts.get(source);
+                match maybe_source_loc {
+                    Some(source_loc) => {
+                        let x = source_loc.x + (distance.x);
+                        let y = source_loc.y + (distance.y);
+                        Some(( n.loc.to_string(), Coordinates { x, y }))
+                    }
+                    None => {
+                        let maybe_target_loc = facts.get(&n.loc);
+                        match maybe_target_loc {
+                            Some(target_loc) => {
+                                let x = target_loc.x - (distance.x);
+                                let y = target_loc.y - (distance.y);
+                                Some( (source.to_string(), Coordinates { x, y }),)
+                            }
+                            None => None,
+                        }
+                    }
+                }
+            }
+        })
+        .collect::<HashMap<String, Coordinates>>();
+
+    let next_n = more_facts.len();
+    info!("More facts count: {next_n}");
+
+    for (k,v) in more_facts.iter() {
+        let maybe_known_coords = facts.get(k);
+        match maybe_known_coords {
+            Some(known_coords) => {
+                assert_eq!(v, known_coords);
+            },
+            None => {
+                facts.insert(k.to_string(),*v);
+            },
+        };
+    }
+
+    let x_marks_spot = facts.get("X");
+    info!("X: {x_marks_spot:?}");
+    part_2_experiment(targets, facts, depth + 1)
+}
 
 fn find_location(graph: &HashMap<String, Instruction>, target: &str) -> Result<Coordinates> {
     let next_instruction = graph.get(target).context("Target not found")?;
@@ -56,28 +172,31 @@ fn find_location(graph: &HashMap<String, Instruction>, target: &str) -> Result<C
     match next_instruction {
         Instruction::At { at_coords } => {
             debug!("{target} at {at_coords:?}");
-            Ok(Coordinates {x: at_coords.x, y:at_coords.y })
-        },
+            Ok(Coordinates {
+                x: at_coords.x,
+                y: at_coords.y,
+            })
+        }
         Instruction::Between { loc_a, loc_b } => {
             debug!("{target} between {loc_a} and {loc_b}. Searching {loc_a}...");
-            let coords_a = find_location(graph,loc_a)?;
+            let coords_a = find_location(graph, loc_a)?;
 
             debug!("{target} between {loc_a} and {loc_b}. Searching {loc_b}...");
-            let coords_b = find_location(graph,loc_b)?;
+            let coords_b = find_location(graph, loc_b)?;
 
-            let x = coords_a.x + (coords_b.x-coords_a.x)/2;
-            let y = coords_a.y + (coords_b.y-coords_a.y)/2;
+            let x = coords_a.x + (coords_b.x - coords_a.x) / 2;
+            let y = coords_a.y + (coords_b.y - coords_a.y) / 2;
 
-            Ok(Coordinates {x,y})
-        },
+            Ok(Coordinates { x, y })
+        }
         Instruction::From { distance, source } => {
             debug!("{target} is {distance:?} from {source}. Searching {source}...");
-            let source_loc = find_location(graph,source)?;
+            let source_loc = find_location(graph, source)?;
 
             let x = source_loc.x + (distance.x);
             let y = source_loc.y + (distance.y);
 
-            Ok(Coordinates {x,y})
+            Ok(Coordinates { x, y })
         }
     }
 }
@@ -146,18 +265,17 @@ SHOVEL is between F and C
 F is at 9960,13817
 D is between E and B";
 
-        let graph: HashMap<String, Instruction> = input.lines()
+        let graph: HashMap<String, Instruction> = input
+            .lines()
             .map(|line| line.parse::<Target>().unwrap())
             .map(|t| (t.loc, t.instruction))
             .collect::<HashMap<String, Instruction>>();
 
-        let loc = find_location(&graph,"SHOVEL")?;
+        let loc = find_location(&graph, "SHOVEL")?;
 
-        assert_eq!(loc, Coordinates {x: 10185, y: 13797});
+        assert_eq!(loc, Coordinates { x: 10185, y: 13797 });
         Ok(())
     }
-
-
 
     #[test]
     fn parse() -> Result<()> {
