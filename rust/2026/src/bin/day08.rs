@@ -1,4 +1,4 @@
-use std::{fs, str};
+use std::{fs, iter, str};
 
 use anyhow::{Error, Result, bail};
 use env_logger::Env;
@@ -12,7 +12,7 @@ struct PasswordParameters {
 }
 
 fn main() -> Result<()> {
-    let env = Env::default().filter_or("LOG_LEVEL", "trace");
+    let env = Env::default().filter_or("LOG_LEVEL", "info");
     env_logger::init_from_env(env);
 
     let input = fs::read_to_string("./data/day08.input").unwrap();
@@ -40,36 +40,44 @@ fn solve_pt2(
     }: &PasswordParameters,
 ) -> String {
     let seed_length = seed.len();
-    let mut ans = "".to_owned();
+    (*start..(start + length))
+        .map(|idx| {
+            let ans_idx = iter::successors(Some(idx), |&i| {
+                (i > seed_length).then(|| get_parent_idx(seed_length, i))
+            })
+            .last()
+            .unwrap();
+            debug!("ans_idx: {ans_idx}");
 
-    for idx in *start..(start + length) {
-        let mut running_idx = idx;
-        let (mut step_count, mut upper_len) = get_step_count(seed_length, running_idx);
-        debug!("idx: {running_idx}, upper_len: {upper_len}, step_count: {step_count}");
+            let ans_char = seed.chars().nth(ans_idx - 1).unwrap();
+            debug!("answer_character: {ans_char}");
+            ans_char
+        })
+        .collect::<String>()
+}
 
-        while (running_idx - 1) >= seed_length && step_count != 0 {
-            (step_count, upper_len) = get_step_count(seed_length, running_idx);
-            let delta = upper_len - running_idx;
-            running_idx = step_count + delta;
-            trace!(
-                "idx: {running_idx}, upper_len: {upper_len}, step_count: {step_count}, delta: {delta}"
-            );
-        }
-        let ans_char = seed.chars().nth(running_idx - 1).unwrap();
-        debug!("answer_character: {ans_char}");
-        ans.push(ans_char);
-    }
-    ans
+fn get_parent_idx(seed_length: usize, child_idx: usize) -> usize {
+    let (step_count, upper_len) = get_step_count(seed_length, child_idx);
+    let delta = upper_len - child_idx;
+    let parent_idx = step_count + delta;
+    trace!("idx: {parent_idx}, upper_len: {upper_len}, step_count: {step_count}, delta: {delta}");
+    parent_idx
 }
 
 fn get_step_count(seed_length: usize, idx: usize) -> (usize, usize) {
-    let mut counter = 0;
-    let mut offset = seed_length;
-    while idx > offset {
-        counter += 1;
-        offset += counter;
+    let arithmetic_sequence_sum = idx - seed_length;
+    let quotient = (1 + 8 * arithmetic_sequence_sum).isqrt();
+
+    let trial_count = (quotient - 1) / 2;
+    let trial_offset = seed_length + trial_count * (trial_count + 1) / 2;
+
+    if trial_offset >= idx {
+        (trial_count, trial_offset)
+    } else {
+        let count = trial_count + 1;
+        let offset = seed_length + count * (count + 1) / 2;
+        (count, offset)
     }
-    (counter, offset)
 }
 
 fn solve_pt1(
@@ -176,7 +184,6 @@ Password length: 8";
         assert_eq!(ans, "dceacbed");
     }
 
-
     #[test]
     fn test_comparison_10() {
         // Given
@@ -187,9 +194,8 @@ Password length: 8";
         };
 
         // When/Then
-        assert_eq!( solve_pt1(&params), solve_pt2(&params))
+        assert_eq!(solve_pt1(&params), solve_pt2(&params))
     }
-
 
     #[test]
     fn test_comparison_50() {
@@ -201,7 +207,7 @@ Password length: 8";
         };
 
         // When/Then
-        assert_eq!( solve_pt1(&params), solve_pt2(&params))
+        assert_eq!(solve_pt1(&params), solve_pt2(&params))
     }
 
     #[test]
@@ -214,7 +220,7 @@ Password length: 8";
         };
 
         // When/Then
-        assert_eq!( solve_pt1(&params), solve_pt2(&params))
+        assert_eq!(solve_pt1(&params), solve_pt2(&params))
     }
 
     #[test]
