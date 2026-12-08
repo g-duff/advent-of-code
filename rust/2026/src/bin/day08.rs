@@ -2,7 +2,7 @@ use std::{fs, str};
 
 use anyhow::{Error, Result, bail};
 use env_logger::Env;
-use log::{debug, info};
+use log::{debug, info, trace};
 
 #[derive(PartialEq, Debug)]
 struct PasswordParameters {
@@ -15,40 +15,61 @@ fn main() -> Result<()> {
     let env = Env::default().filter_or("LOG_LEVEL", "trace");
     env_logger::init_from_env(env);
 
-    let input = fs::read_to_string("./data/day08.example").unwrap();
+    let input = fs::read_to_string("./data/day08.input").unwrap();
     let parsed: PasswordParameters = input.parse()?;
-    info!("{parsed:?}");
+    debug!("{parsed:?}");
 
     let pt1 = solve_pt1(&parsed);
-    info!("{pt1}");
+    info!("Part 1: {pt1}");
 
     let part2_parameters = PasswordParameters {
         seed: parsed.seed,
-        length:parsed.length,
-        start: parsed.start,
+        length: parsed.length,
+        start: parsed.start + 100000000000000,
     };
-    find_expansions_count(&part2_parameters);
+    let pt2 = solve_pt2(&part2_parameters);
+    info!("Part 2: {pt2}");
     Ok(())
 }
 
-fn find_expansions_count(
+fn solve_pt2(
     PasswordParameters {
         seed,
         start,
         length,
     }: &PasswordParameters,
-) -> usize {
-    let total_str_length = start + length + 1;
+) -> String {
+    let seed_length = seed.len();
+    let mut ans = "".to_owned();
 
-    let mut counter = 0;
-    let mut running_str_length = seed.len();
-    while total_str_length > running_str_length {
-        counter+=1;
-        running_str_length += counter;
+    for idx in *start..(start + length) {
+        let mut running_idx = idx;
+        let (mut step_count, mut upper_len) = get_step_count(seed_length, running_idx);
+        debug!("idx: {running_idx}, upper_len: {upper_len}, step_count: {step_count}");
+
+        while (running_idx - 1) >= seed_length && step_count != 0 {
+            (step_count, upper_len) = get_step_count(seed_length, running_idx);
+            let delta = upper_len - running_idx;
+            running_idx = step_count + delta;
+            trace!(
+                "idx: {running_idx}, upper_len: {upper_len}, step_count: {step_count}, delta: {delta}"
+            );
+        }
+        let ans_char = seed.chars().nth(running_idx - 1).unwrap();
+        debug!("answer_character: {ans_char}");
+        ans.push(ans_char);
     }
+    ans
+}
 
-    info!("Counter for part 2: {counter}");
-    counter
+fn get_step_count(seed_length: usize, idx: usize) -> (usize, usize) {
+    let mut counter = 0;
+    let mut offset = seed_length;
+    while idx > offset {
+        counter += 1;
+        offset += counter;
+    }
+    (counter, offset)
 }
 
 fn solve_pt1(
@@ -73,11 +94,11 @@ fn solve_pt1(
         generated.push_str(&additional_chars);
         counter += 1;
 
-        debug!("New chars: {additional_chars}");
-        debug!("{generated}")
+        trace!("New chars: {additional_chars}");
+        trace!("{generated}")
     }
 
-    info!("Counter from part 1: {counter}");
+    debug!("Counter from part 1: {counter}");
     let ploc = (start - 1)..(start + length - 1);
     String::from(&generated[ploc])
 }
@@ -153,5 +174,33 @@ Password length: 8";
         // When
         let ans: String = solve_pt1(&params);
         assert_eq!(ans, "dceacbed");
+    }
+
+    #[test]
+    fn test_solve_pt2_small_number() {
+        // Given
+        let params = PasswordParameters {
+            seed: String::from("abcde"),
+            start: 60,
+            length: 8,
+        };
+
+        // When
+        let ans: String = solve_pt2(&params);
+        assert_eq!(ans, "dceacbed");
+    }
+
+    #[test]
+    fn test_solve_pt2_large_number() {
+        // Given
+        let params = PasswordParameters {
+            seed: String::from("abcde"),
+            start: 100000000000060,
+            length: 8,
+        };
+
+        // When
+        let ans: String = solve_pt2(&params);
+        assert_eq!(ans, "edebcaac");
     }
 }
