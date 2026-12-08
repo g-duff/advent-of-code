@@ -176,6 +176,47 @@ Password length: 8";
         assert_eq!(ans, "dceacbed");
     }
 
+
+    #[test]
+    fn test_comparison_10() {
+        // Given
+        let params = PasswordParameters {
+            seed: String::from("abcde"),
+            start: 10,
+            length: 10,
+        };
+
+        // When/Then
+        assert_eq!( solve_pt1(&params), solve_pt2(&params))
+    }
+
+
+    #[test]
+    fn test_comparison_50() {
+        // Given
+        let params = PasswordParameters {
+            seed: String::from("fghij"),
+            start: 50,
+            length: 10,
+        };
+
+        // When/Then
+        assert_eq!( solve_pt1(&params), solve_pt2(&params))
+    }
+
+    #[test]
+    fn test_comparison_100() {
+        // Given
+        let params = PasswordParameters {
+            seed: String::from("zyxwv"),
+            start: 100,
+            length: 10,
+        };
+
+        // When/Then
+        assert_eq!( solve_pt1(&params), solve_pt2(&params))
+    }
+
     #[test]
     fn test_solve_pt2_small_number() {
         // Given
