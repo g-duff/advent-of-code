@@ -15,14 +15,40 @@ fn main() -> Result<()> {
     let env = Env::default().filter_or("LOG_LEVEL", "trace");
     env_logger::init_from_env(env);
 
-    let input = fs::read_to_string("./data/day08.input").unwrap();
+    let input = fs::read_to_string("./data/day08.example").unwrap();
     let parsed: PasswordParameters = input.parse()?;
     info!("{parsed:?}");
 
     let pt1 = solve_pt1(&parsed);
     info!("{pt1}");
 
+    let part2_parameters = PasswordParameters {
+        seed: parsed.seed,
+        length:parsed.length,
+        start: parsed.start,
+    };
+    find_expansions_count(&part2_parameters);
     Ok(())
+}
+
+fn find_expansions_count(
+    PasswordParameters {
+        seed,
+        start,
+        length,
+    }: &PasswordParameters,
+) -> usize {
+    let total_str_length = start + length + 1;
+
+    let mut counter = 0;
+    let mut running_str_length = seed.len();
+    while total_str_length > running_str_length {
+        counter+=1;
+        running_str_length += counter;
+    }
+
+    info!("Counter for part 2: {counter}");
+    counter
 }
 
 fn solve_pt1(
@@ -51,6 +77,7 @@ fn solve_pt1(
         debug!("{generated}")
     }
 
+    info!("Counter from part 1: {counter}");
     let ploc = (start - 1)..(start + length - 1);
     String::from(&generated[ploc])
 }
