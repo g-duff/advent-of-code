@@ -17,15 +17,51 @@ fn main() {
     let input = fs::read_to_string("./data/day09.input").unwrap();
 
     let grid = parse(&input);
-    // let n_rows = grid.len();
-    // let n_cols = grid[0].len();
 
     let pt1 = solve_pt1(grid);
     info!("Part 1: {pt1}");
 }
 
+
+fn solve_pt2(broken_grid: Grid) -> usize {
+    let padded_grid = pad_grid(&broken_grid);
+    let padded_partially_fixed_traces = fix_traces_pt1(padded_grid);
+    let padded_fixed_traces = fix_traces_pt2(padded_partially_fixed_traces, (1,1), (0,1)).unwrap();
+    let fixed_traces = unpad_grid(&padded_fixed_traces);
+    find_cost(&fixed_traces)
+}
+
+
+fn fix_traces_pt2(padded_grid: Grid, (r,c): (usize, usize), (dr, dc): (usize, usize)) -> Option<Grid> {
+
+    // Step
+    // Check position validity
+        // . => continue
+        // # => out of bounds
+        // connector => maybe done? - check done
+    // Search
+        // Get all 4 positions
+        // Try to rule out one based on direction?
+        // Explore remaining three options
+            // up: |, F, 7
+            // down: |, J, L
+            // left: -, L, F
+            // right: -, J 7
+
+
+
+    let upper = padded_grid.data[r-1][c];
+    let lower = padded_grid.data[r+1][c];
+    let left = padded_grid.data[r][c-1];
+    let right = padded_grid.data[r][c+1];
+
+    None
+}
+
 fn solve_pt1(broken_grid: Grid) -> usize {
-    let fixed_traces = fix_traces_pt1(broken_grid);
+    let padded_grid = pad_grid(&broken_grid);
+    let padded_fixed_traces = fix_traces_pt1(padded_grid);
+    let fixed_traces = unpad_grid(&padded_fixed_traces);
     find_cost(&fixed_traces)
 }
 
@@ -50,11 +86,10 @@ fn find_cost(grid: &Grid) -> usize {
         .sum()
 }
 
-fn fix_traces_pt1(unpadded_grid: Grid) -> Grid {
+fn fix_traces_pt1(mut padded_grid: Grid) -> Grid {
     // let candidates = (1..(p_n_rows - 1))
     //     .flat_map(|pr| (1..(p_n_cols - 1)).map(move |pc| (pr, pc)))
     //     .filter(|&(pr, pc)| padded_grid[pr][pc] == '.');
-    let mut padded_grid = pad_grid(&unpadded_grid);
     let mut found_differences = 1;
 
     while found_differences > 0 {
@@ -135,8 +170,7 @@ fn fix_traces_pt1(unpadded_grid: Grid) -> Grid {
     }
 
     debug!("{padded_grid:?}");
-
-    unpad_grid(&padded_grid)
+    padded_grid
 }
 
 fn parse(input: &str) -> Grid {
@@ -242,7 +276,7 @@ L..7..
 ...#..";
 
         // When
-        let actual = fix_traces_pt1(parse(input));
+        let actual = unpad_grid(&fix_traces_pt1(pad_grid(&parse(input))));
 
         // Then
 
@@ -276,7 +310,7 @@ L...#...-.
 ..........";
 
         // When
-        let actual = fix_traces_pt1(parse(input));
+        let actual = unpad_grid(&fix_traces_pt1(pad_grid(&parse(input))));
 
         // Then
 
