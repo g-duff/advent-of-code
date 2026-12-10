@@ -1,4 +1,4 @@
-use std::collections::HashSet;
+use std::collections::{HashSet};
 use std::{fmt, fs, str};
 
 use env_logger::Env;
@@ -22,269 +22,107 @@ fn main() {
     let pt1 = solve_pt1(grid.clone());
     info!("Part 1: {pt1}");
 
-    let pt2 = solve_pt2(grid);
+
+    let pt2 = solve_pt2(grid.clone());
     info!("Part 2: {pt2}");
 }
 
+
 fn solve_pt2(broken_grid: Grid) -> usize {
     let padded_grid = pad_grid(&broken_grid);
-
-    let fixed_grid = fix_traces_pt1(padded_grid).unwrap();
-    let to_visit: HashSet<(usize, usize)> = fixed_grid
-        .data
-        .iter()
-        .enumerate()
-        .flat_map(|(r, row)| row.iter().enumerate().map(move |(c, &ch)| (r, c, ch)))
-        .filter(|&(_, _, ch)| ch != '#')
-        .map(|(r, c, _)| (r, c))
-        .collect();
-
-    let mut visited: HashSet<(usize, usize)> = HashSet::new();
-    let padded_fixed_traces =
-        fix_traces_pt2(&to_visit, &fixed_grid, (1, 2), (0, 1), &mut visited).unwrap();
+    let padded_fixed_traces = fix_traces_pt2(padded_grid).unwrap();
     let fixed_traces = unpad_grid(&padded_fixed_traces);
     find_cost(&fixed_traces)
 }
 
-fn fix_traces_pt2(
-    to_visit: &HashSet<(usize, usize)>,
-    grid: &Grid,
-    (r, c): (usize, usize),
-    (dr, dc): (i32, i32),
-    visited: &mut HashSet<(usize, usize)>,
-) -> Option<Grid> {
-    if visited.contains(&(r, c)) {
-        let done = to_visit.len() == visited.len();
-        if done { return Some(grid.clone()) } else { return None }
+
+
+fn fix_traces_pt2(mut padded_grid: Grid) -> Option<Grid> {
+
+    padded_grid = fix_traces_pt1(padded_grid);
+
+    // At this point, we know no remaining positions can be deteministically fixed
+    let mut positions_to_fix = (1..(padded_grid.n_rows - 1))
+        .flat_map(|pr| (1..(padded_grid.n_cols - 1)).map(move |pc| (pr, pc)))
+        .filter(|&(pr, pc)| padded_grid.data[pr][pc] == '.')
+        .map(|(pr, pc)| (pr, pc, may_connect(&padded_grid, (pr, pc))))
+        .map(|(pr, pc, mc)| (mc.len(), pr, pc, mc))
+        .collect::<Vec<_>>();
+
+    if positions_to_fix.is_empty() {
+        return Some(padded_grid)
     }
 
-    visited.insert((r, c));
-    let res = explore(to_visit, grid, (r,c), (dr, dc), visited);
-
-    if res.is_none() {
-        visited.remove(&(r,c));
-    }
-    res
-}
-
-fn explore(
-    to_visit: &HashSet<(usize, usize)>,
-    grid: &Grid,
-    (r, c): (usize, usize),
-    (dr, dc): (i32, i32),
-    visited: &mut HashSet<(usize, usize)>,
-) -> Option<Grid> {
-
-    let current_value = grid.data[r][c];
-    trace!("(r,c): ({r},{c}), (dr,dc): ({dr},{dc}) {current_value} {grid:?}");
-    if current_value == '#' {
-        return None;
+    if positions_to_fix.iter().all(|&(c, _,_,_)| c==0) {
+        return None
     }
 
-    if current_value != '.' {
-        let xyx = match current_value {
-            '|' => match (dr, dc) {
-                (-1, 0) => {
-                    fix_traces_pt2(to_visit, grid, (r - 1, c), (-1, 0), visited)
-                }
-                (1, 0) => {
-                    fix_traces_pt2(to_visit, grid, (r + 1, c), (1, 0), visited)
-                }
-                _ => None,
-            },
-            '-' => match (dr, dc) {
-                (0, -1) => {
-                    fix_traces_pt2(to_visit, grid, (r, c - 1), (0, -1), visited)
-                }
-                (0, 1) => {
-                    fix_traces_pt2(to_visit, grid, (r, c + 1), (0, 1), visited)
-                }
-                _ => None,
-            },
-            'L' => match (dr, dc) {
-                (1, 0) => {
-                    fix_traces_pt2(to_visit, grid, (r, c + 1), (0, 1), visited)
-                }
-                (0, -1) => {
-                    fix_traces_pt2(to_visit, grid, (r - 1, c), (-1, 0), visited)
-                }
-                _ => None,
-            },
-            'F' => match (dr, dc) {
-                (-1, 0) => {
-                    fix_traces_pt2(to_visit, grid, (r, c + 1), (0, 1), visited)
-                }
-                (0, -1) => {
-                    fix_traces_pt2(to_visit, grid, (r + 1, c), (1, 0), visited)
-                }
-                _ => None,
-            },
-            'J' => match (dr, dc) {
-                (1, 0) => {
-                    fix_traces_pt2(to_visit, grid, (r, c - 1), (0, -1), visited)
-                }
-                (0, 1) => {
-                    fix_traces_pt2(to_visit, grid, (r - 1, c), (-1, 0), visited)
-                }
-                _ => None,
-            },
-            '7' => match (dr, dc) {
-                (-1, 0) => {
-                    fix_traces_pt2(to_visit, grid, (r, c - 1), (0, -1), visited)
-                }
-                (0, 1) => {
-                    fix_traces_pt2(to_visit, grid, (r + 1, c), (1, 0), visited)
-                }
-                _ => None,
-            },
-            _ => None,
-        };
-        return xyx;
-    }
+    positions_to_fix.sort_by_key(|a| a.0);
 
-    // let grid = fix_traces_pt1(grid);
+    let (_, pr, pc, mc) = &positions_to_fix[0];
 
-    match (dr, dc) {
-        (-1, 0) => {
-            // Going up
-            let up_res = place(grid, (r, c), '|').and_then(|new_grid| {
-                fix_traces_pt2(to_visit, &new_grid, (r - 1, c), (-1, 0), visited)
-            });
-            if !up_res.is_none() {
-                return up_res;
-            }
+    for ch in mc {
+        let mut next_grid = padded_grid.clone();
+        next_grid.data[*pr][*pc] = *ch;
+        let gridback = fix_traces_pt2(next_grid);
 
-            let left_res = place(grid, (r, c), '7').and_then(|new_grid| {
-                fix_traces_pt2(
-                    to_visit,
-                    &new_grid,
-                    (r, c - 1),
-                    (0, -1),
-                    visited,
-                )
-            });
-            if !left_res.is_none() {
-                return left_res;
-            }
-
-            let right_res = place(grid, (r, c), 'F').and_then(|new_grid| {
-                fix_traces_pt2(
-                    to_visit,
-                    &new_grid,
-                    (r, c + 1),
-                    (0, 1),
-                    visited,
-                )
-            });
-            if !right_res.is_none() {
-                return right_res;
-            }
-        }
-        (1, 0) => {
-            // Going down
-            let up_res = place(grid, (r, c), '|').and_then(|new_grid| {
-                fix_traces_pt2(to_visit, &new_grid, (r + 1, c), (1, 0), visited)
-            });
-            if !up_res.is_none() {
-                return up_res;
-            }
-
-            let left_res = place(grid, (r, c), 'J').and_then(|new_grid| {
-                fix_traces_pt2(
-                    to_visit,
-                    &new_grid,
-                    (r, c - 1),
-                    (0, -1),
-                    visited,
-                )
-            });
-            if !left_res.is_none() {
-                return left_res;
-            }
-
-            let right_res = place(grid, (r, c), 'L').and_then(|new_grid| {
-                fix_traces_pt2(
-                    to_visit,
-                    &new_grid,
-                    (r, c + 1),
-                    (0, 1),
-                    visited,
-                )
-            });
-            if !right_res.is_none() {
-                return right_res;
-            }
-        }
-        (0, -1) => {
-            // Going left
-            let left_res = place(grid, (r, c), '-').and_then(|new_grid| {
-                fix_traces_pt2(
-                    to_visit, &new_grid, (r, c - 1), (0, -1), visited,
-                )
-            });
-            if !left_res.is_none() {
-                return left_res;
-            }
-
-            let up_res = place(grid, (r, c), 'L').and_then(|new_grid| {
-                fix_traces_pt2(to_visit, &new_grid, (r - 1, c), (-1, 0), visited)
-            });
-            if !up_res.is_none() {
-                return up_res;
-            }
-
-            let right_res = place(grid, (r, c), 'F').and_then(|new_grid| {
-                fix_traces_pt2(to_visit, &new_grid, (r + 1, c), (1, 0), visited)
-            });
-            if !right_res.is_none() {
-                return right_res;
-            }
-        }
-        (0, 1) => {
-            // Going right
-            let left_res = place(grid, (r, c), '-').and_then(|new_grid| {
-                fix_traces_pt2(
-                    to_visit,
-                    &new_grid,
-                    (r, c + 1),
-                    (0, 1),
-                    visited,
-                )
-            });
-            if !left_res.is_none() {
-                return left_res;
-            }
-
-            let up_res = place(grid, (r, c), 'J').and_then(|new_grid| {
-                fix_traces_pt2(to_visit, &new_grid, (r - 1, c), (-1, 0), visited)
-            });
-            if !up_res.is_none() {
-                return up_res;
-            }
-
-            let right_res = place(grid, (r, c), '7').and_then(|new_grid| {
-                fix_traces_pt2(to_visit, &new_grid, (r + 1, c), (1, 0), visited)
-            });
-            if !right_res.is_none() {
-                return right_res;
-            }
+        match gridback {
+            Some(gg) => {
+            if check_single_loop(&gg) {
+                return Some(gg)
+            } else {
+                continue
+            }},
+            None => continue
         }
 
-        _ => panic!("Forbidden direction"),
-    }
-
+    };
     None
 }
 
-fn place(grid: &Grid, (r, c): (usize, usize), piece: char) -> Option<Grid> {
-    let mut new_grid = grid.clone();
-    new_grid.data[r][c] = piece;
-    fix_traces_pt1(new_grid)
+fn check_single_loop(grid: &Grid) -> bool {
+
+    let mut r: i32 =1;
+    let mut c: i32 =1;
+
+    let mut dr: i32 = 0;
+    let mut dc: i32 = 1;
+
+    let must_visit_count: usize = grid.data.iter().map(|rows| rows.iter().filter(move |&c| c != &'#').count()).sum();
+
+    let mut visited: HashSet<(i32, i32)> = HashSet::new();
+
+    while !visited.contains(&(r,c)) {
+        visited.insert((r,c));
+
+        r+=dr;
+        c+=dc;
+
+(dr, dc) = match (grid.data[r as usize][c as usize], dr, dc) {
+    ('|', -1, 0) => (-1, 0),
+    ('|', 1, 0)  => (1, 0),
+    ('-', 0, 1)  => (0, 1),
+    ('-', 0, -1) => (0, -1),
+    ('L', 1, 0)  => (0, 1),
+    ('L', 0, -1) => (-1, 0),
+    ('J', 1, 0)  => (0, -1),
+    ('J', 0, 1)  => (-1, 0),
+    ('7', 0, 1)  => (1, 0),
+    ('7', -1, 0) => (0, -1),
+    ('F', -1, 0) => (0, 1),
+    ('F', 0, -1) => (1, 0),
+    _ => return false,
+};
+
+
+    }
+
+    must_visit_count == visited.len()
 }
 
 fn solve_pt1(broken_grid: Grid) -> usize {
     let padded_grid = pad_grid(&broken_grid);
-    let padded_fixed_traces = fix_traces_pt1(padded_grid).unwrap();
+    let padded_fixed_traces = fix_traces_pt1(padded_grid);
     let fixed_traces = unpad_grid(&padded_fixed_traces);
     find_cost(&fixed_traces)
 }
@@ -310,93 +148,99 @@ fn find_cost(grid: &Grid) -> usize {
         .sum()
 }
 
-fn fix_traces_pt1(mut padded_grid: Grid) -> Option<Grid> {
-    // let candidates = (1..(p_n_rows - 1))
-    //     .flat_map(|pr| (1..(p_n_cols - 1)).map(move |pc| (pr, pc)))
-    //     .filter(|&(pr, pc)| padded_grid[pr][pc] == '.');
-    let mut found_differences = 1;
+fn fix_traces_pt1(mut padded_grid: Grid) -> Grid {
+    let positions_to_fix = (1..(padded_grid.n_rows - 1))
+        .flat_map(|pr| (1..(padded_grid.n_cols - 1)).map(move |pc| (pr, pc)))
+        .filter(|&(pr, pc)| padded_grid.data[pr][pc] == '.')
+        .collect::<Vec<(usize, usize)>>();
 
-    while found_differences > 0 {
-        found_differences = 0;
-        for p_r in 1..(padded_grid.n_rows - 1) {
-            for p_c in 1..(padded_grid.n_cols - 1) {
-                if padded_grid.data[p_r][p_c] != '.' {
-                    continue;
+    let mut found_fixes = 0;
+    for (pr, pc) in positions_to_fix {
+        match must_connect(&padded_grid, (pr, pc)) {
+            Some(ch) => {
+                padded_grid.data[pr][pc] = ch;
+                found_fixes += 1;
+            }
+            None => {
+                let new_piece_candidates = may_connect(&padded_grid, (pr, pc));
+                trace!("{new_piece_candidates:?}");
+
+                if new_piece_candidates.len() == 1 {
+                    padded_grid.data[pr][pc] = new_piece_candidates[0];
+                    found_fixes += 1;
                 }
-
-                let upper = padded_grid.data[p_r - 1][p_c];
-                let lower = padded_grid.data[p_r + 1][p_c];
-
-                let left = padded_grid.data[p_r][p_c - 1];
-                let right = padded_grid.data[p_r][p_c + 1];
-
-                let may_connect_at_left = ['-', 'L', 'F'].contains(&left);
-                let may_connect_at_right = ['-', '7', 'J'].contains(&right);
-                let may_connect_at_upper = ['|', '7', 'F'].contains(&upper);
-                let may_connect_at_lower = ['|', 'L', 'J'].contains(&lower);
-
-                let next_char_from_connections = match (
-                    may_connect_at_upper,
-                    may_connect_at_lower,
-                    may_connect_at_left,
-                    may_connect_at_right,
-                ) {
-                    (true, true, false, false) => '|',
-                    (true, false, true, false) => 'J',
-                    (true, false, false, true) => 'L',
-
-                    (false, true, true, false) => '7',
-                    (false, true, false, true) => 'F',
-
-                    (false, false, true, true) => '-',
-                    _ => '.',
-                };
-
-                let blocked_at_left = ['#', '|', '7', 'J'].contains(&left);
-                let blocked_at_right = ['#', '|', 'L', 'F'].contains(&right);
-                let blocked_at_upper = ['#', '-', 'L', 'J'].contains(&upper);
-                let blocked_at_lower = ['#', '-', '7', 'F'].contains(&lower);
-
-                let next_char_from_blocked = match (
-                    blocked_at_upper,
-                    blocked_at_lower,
-                    blocked_at_left,
-                    blocked_at_right,
-                ) {
-                    (true, true, false, false) => '-',
-                    (true, false, true, false) => 'F',
-                    (true, false, false, true) => '7',
-
-                    (false, true, true, false) => 'L',
-                    (false, true, false, true) => 'J',
-
-                    (false, false, true, true) => '|',
-                    _ => '.',
-                };
-
-                let next_char = match (next_char_from_connections, next_char_from_blocked) {
-                    ('.', '.') => '.',
-                    ('.', c) => c,
-                    (c, '.') => c,
-                    (a, b) => {
-                        if a != b {
-                            return None;
-                        }
-                        a
-                    }
-                };
-
-                if next_char != '.' {
-                    found_differences += 1;
-                }
-                padded_grid.data[p_r][p_c] = next_char;
             }
         }
-        trace!("{padded_grid:?}");
     }
 
-    debug!("{padded_grid:?}");
-    Some(padded_grid)
+    if found_fixes == 0 {
+        debug!("{padded_grid:?}");
+        padded_grid
+    } else {
+        trace!("{padded_grid:?}");
+        fix_traces_pt1(padded_grid)
+    }
+}
+
+fn may_connect(padded_grid: &Grid, (p_r, p_c): (usize, usize)) -> Vec<char> {
+    let upper = padded_grid.data[p_r - 1][p_c];
+    let lower = padded_grid.data[p_r + 1][p_c];
+    let left = padded_grid.data[p_r][p_c - 1];
+    let right = padded_grid.data[p_r][p_c + 1];
+
+    let blocked_at_upper = ['#', '-', 'L', 'J'].contains(&upper);
+    let blocked_at_lower = ['#', '-', '7', 'F'].contains(&lower);
+    let blocked_at_left = ['#', '|', '7', 'J'].contains(&left);
+    let blocked_at_right = ['#', '|', 'L', 'F'].contains(&right);
+
+    let mut candidates = vec!['|', '-', 'L', 'J', '7', 'F'];
+
+    if blocked_at_upper {
+        candidates.retain(|ch| !['|', 'J', 'L'].contains(ch))
+    }
+
+    if blocked_at_lower {
+        candidates.retain(|ch| !['|', 'F', '7'].contains(ch))
+    }
+
+    if blocked_at_left {
+        candidates.retain(|ch| !['-', 'J', '7'].contains(ch))
+    }
+
+    if blocked_at_right {
+        candidates.retain(|ch| !['-', 'F', 'L'].contains(ch))
+    }
+    candidates
+}
+
+fn must_connect(padded_grid: &Grid, (p_r, p_c): (usize, usize)) -> Option<char> {
+    let upper = padded_grid.data[p_r - 1][p_c];
+    let lower = padded_grid.data[p_r + 1][p_c];
+
+    let left = padded_grid.data[p_r][p_c - 1];
+    let right = padded_grid.data[p_r][p_c + 1];
+
+    let may_connect_at_upper = ['|', '7', 'F'].contains(&upper);
+    let may_connect_at_lower = ['|', 'L', 'J'].contains(&lower);
+    let may_connect_at_left = ['-', 'L', 'F'].contains(&left);
+    let may_connect_at_right = ['-', '7', 'J'].contains(&right);
+
+    match (
+        may_connect_at_upper,
+        may_connect_at_lower,
+        may_connect_at_left,
+        may_connect_at_right,
+    ) {
+        (true, true, false, false) => Some('|'),
+        (true, false, true, false) => Some('J'),
+        (true, false, false, true) => Some('L'),
+
+        (false, true, true, false) => Some('7'),
+        (false, true, false, true) => Some('F'),
+
+        (false, false, true, true) => Some('-'),
+        _ => None,
+    }
 }
 
 fn parse(input: &str) -> Grid {
@@ -502,7 +346,7 @@ L..7..
 ...#..";
 
         // When
-        let actual = unpad_grid(&fix_traces_pt1(pad_grid(&parse(input))).unwrap());
+        let actual = unpad_grid(&fix_traces_pt1(pad_grid(&parse(input))));
 
         // Then
 
@@ -536,7 +380,7 @@ L...#...-.
 ..........";
 
         // When
-        let actual = unpad_grid(&fix_traces_pt1(pad_grid(&parse(input))).unwrap());
+        let actual = unpad_grid(&fix_traces_pt1(pad_grid(&parse(input))));
 
         // Then
 
@@ -588,5 +432,27 @@ L...#...-.
         let actual = solve_pt1(parse(input));
 
         assert_eq!(actual, 1853455);
+    }
+
+
+    #[test]
+    fn test_single_loop_true() {
+
+    let input = 
+    "F-7
+|#|
+L-J";
+    assert!(check_single_loop(&parse(input)));
+
+    }
+
+    #[test]
+    fn test_single_loop_false() {
+let input = 
+"F7F7
+LJLJ" ;
+
+    assert!(!check_single_loop(&parse(input)));
+
     }
 }
