@@ -1,9 +1,10 @@
+use std::collections::HashSet;
 use std::{fmt, fs, str};
 
 use env_logger::Env;
 use log::{debug, info, trace};
 
-#[derive(PartialEq)]
+#[derive(PartialEq, Clone)]
 struct Grid {
     data: Vec<Vec<char>>,
     n_rows: usize,
@@ -18,49 +19,272 @@ fn main() {
 
     let grid = parse(&input);
 
-    let pt1 = solve_pt1(grid);
+    let pt1 = solve_pt1(grid.clone());
     info!("Part 1: {pt1}");
-}
 
+    let pt2 = solve_pt2(grid);
+    info!("Part 2: {pt2}");
+}
 
 fn solve_pt2(broken_grid: Grid) -> usize {
     let padded_grid = pad_grid(&broken_grid);
-    let padded_partially_fixed_traces = fix_traces_pt1(padded_grid);
-    let padded_fixed_traces = fix_traces_pt2(padded_partially_fixed_traces, (1,1), (0,1)).unwrap();
+
+    let fixed_grid = fix_traces_pt1(padded_grid).unwrap();
+    let to_visit: HashSet<(usize, usize)> = fixed_grid
+        .data
+        .iter()
+        .enumerate()
+        .flat_map(|(r, row)| row.iter().enumerate().map(move |(c, &ch)| (r, c, ch)))
+        .filter(|&(_, _, ch)| ch != '#')
+        .map(|(r, c, _)| (r, c))
+        .collect();
+
+    let mut visited: HashSet<(usize, usize)> = HashSet::new();
+    let padded_fixed_traces =
+        fix_traces_pt2(&to_visit, &fixed_grid, (1, 2), (0, 1), &mut visited).unwrap();
     let fixed_traces = unpad_grid(&padded_fixed_traces);
     find_cost(&fixed_traces)
 }
 
+fn fix_traces_pt2(
+    to_visit: &HashSet<(usize, usize)>,
+    grid: &Grid,
+    (r, c): (usize, usize),
+    (dr, dc): (i32, i32),
+    visited: &mut HashSet<(usize, usize)>,
+) -> Option<Grid> {
+    if visited.contains(&(r, c)) {
+        let done = to_visit.len() == visited.len();
+        if done { return Some(grid.clone()) } else { return None }
+    }
 
-fn fix_traces_pt2(padded_grid: Grid, (r,c): (usize, usize), (dr, dc): (usize, usize)) -> Option<Grid> {
+    visited.insert((r, c));
+    let res = explore(to_visit, grid, (r,c), (dr, dc), visited);
 
-    // Step
-    // Check position validity
-        // . => continue
-        // # => out of bounds
-        // connector => maybe done? - check done
-    // Search
-        // Get all 4 positions
-        // Try to rule out one based on direction?
-        // Explore remaining three options
-            // up: |, F, 7
-            // down: |, J, L
-            // left: -, L, F
-            // right: -, J 7
+    if res.is_none() {
+        visited.remove(&(r,c));
+    }
+    res
+}
 
+fn explore(
+    to_visit: &HashSet<(usize, usize)>,
+    grid: &Grid,
+    (r, c): (usize, usize),
+    (dr, dc): (i32, i32),
+    visited: &mut HashSet<(usize, usize)>,
+) -> Option<Grid> {
 
+    let current_value = grid.data[r][c];
+    trace!("(r,c): ({r},{c}), (dr,dc): ({dr},{dc}) {current_value} {grid:?}");
+    if current_value == '#' {
+        return None;
+    }
 
-    let upper = padded_grid.data[r-1][c];
-    let lower = padded_grid.data[r+1][c];
-    let left = padded_grid.data[r][c-1];
-    let right = padded_grid.data[r][c+1];
+    if current_value != '.' {
+        let xyx = match current_value {
+            '|' => match (dr, dc) {
+                (-1, 0) => {
+                    fix_traces_pt2(to_visit, grid, (r - 1, c), (-1, 0), visited)
+                }
+                (1, 0) => {
+                    fix_traces_pt2(to_visit, grid, (r + 1, c), (1, 0), visited)
+                }
+                _ => None,
+            },
+            '-' => match (dr, dc) {
+                (0, -1) => {
+                    fix_traces_pt2(to_visit, grid, (r, c - 1), (0, -1), visited)
+                }
+                (0, 1) => {
+                    fix_traces_pt2(to_visit, grid, (r, c + 1), (0, 1), visited)
+                }
+                _ => None,
+            },
+            'L' => match (dr, dc) {
+                (1, 0) => {
+                    fix_traces_pt2(to_visit, grid, (r, c + 1), (0, 1), visited)
+                }
+                (0, -1) => {
+                    fix_traces_pt2(to_visit, grid, (r - 1, c), (-1, 0), visited)
+                }
+                _ => None,
+            },
+            'F' => match (dr, dc) {
+                (-1, 0) => {
+                    fix_traces_pt2(to_visit, grid, (r, c + 1), (0, 1), visited)
+                }
+                (0, -1) => {
+                    fix_traces_pt2(to_visit, grid, (r + 1, c), (1, 0), visited)
+                }
+                _ => None,
+            },
+            'J' => match (dr, dc) {
+                (1, 0) => {
+                    fix_traces_pt2(to_visit, grid, (r, c - 1), (0, -1), visited)
+                }
+                (0, 1) => {
+                    fix_traces_pt2(to_visit, grid, (r - 1, c), (-1, 0), visited)
+                }
+                _ => None,
+            },
+            '7' => match (dr, dc) {
+                (-1, 0) => {
+                    fix_traces_pt2(to_visit, grid, (r, c - 1), (0, -1), visited)
+                }
+                (0, 1) => {
+                    fix_traces_pt2(to_visit, grid, (r + 1, c), (1, 0), visited)
+                }
+                _ => None,
+            },
+            _ => None,
+        };
+        return xyx;
+    }
+
+    // let grid = fix_traces_pt1(grid);
+
+    match (dr, dc) {
+        (-1, 0) => {
+            // Going up
+            let up_res = place(grid, (r, c), '|').and_then(|new_grid| {
+                fix_traces_pt2(to_visit, &new_grid, (r - 1, c), (-1, 0), visited)
+            });
+            if !up_res.is_none() {
+                return up_res;
+            }
+
+            let left_res = place(grid, (r, c), '7').and_then(|new_grid| {
+                fix_traces_pt2(
+                    to_visit,
+                    &new_grid,
+                    (r, c - 1),
+                    (0, -1),
+                    visited,
+                )
+            });
+            if !left_res.is_none() {
+                return left_res;
+            }
+
+            let right_res = place(grid, (r, c), 'F').and_then(|new_grid| {
+                fix_traces_pt2(
+                    to_visit,
+                    &new_grid,
+                    (r, c + 1),
+                    (0, 1),
+                    visited,
+                )
+            });
+            if !right_res.is_none() {
+                return right_res;
+            }
+        }
+        (1, 0) => {
+            // Going down
+            let up_res = place(grid, (r, c), '|').and_then(|new_grid| {
+                fix_traces_pt2(to_visit, &new_grid, (r + 1, c), (1, 0), visited)
+            });
+            if !up_res.is_none() {
+                return up_res;
+            }
+
+            let left_res = place(grid, (r, c), 'J').and_then(|new_grid| {
+                fix_traces_pt2(
+                    to_visit,
+                    &new_grid,
+                    (r, c - 1),
+                    (0, -1),
+                    visited,
+                )
+            });
+            if !left_res.is_none() {
+                return left_res;
+            }
+
+            let right_res = place(grid, (r, c), 'L').and_then(|new_grid| {
+                fix_traces_pt2(
+                    to_visit,
+                    &new_grid,
+                    (r, c + 1),
+                    (0, 1),
+                    visited,
+                )
+            });
+            if !right_res.is_none() {
+                return right_res;
+            }
+        }
+        (0, -1) => {
+            // Going left
+            let left_res = place(grid, (r, c), '-').and_then(|new_grid| {
+                fix_traces_pt2(
+                    to_visit, &new_grid, (r, c - 1), (0, -1), visited,
+                )
+            });
+            if !left_res.is_none() {
+                return left_res;
+            }
+
+            let up_res = place(grid, (r, c), 'L').and_then(|new_grid| {
+                fix_traces_pt2(to_visit, &new_grid, (r - 1, c), (-1, 0), visited)
+            });
+            if !up_res.is_none() {
+                return up_res;
+            }
+
+            let right_res = place(grid, (r, c), 'F').and_then(|new_grid| {
+                fix_traces_pt2(to_visit, &new_grid, (r + 1, c), (1, 0), visited)
+            });
+            if !right_res.is_none() {
+                return right_res;
+            }
+        }
+        (0, 1) => {
+            // Going right
+            let left_res = place(grid, (r, c), '-').and_then(|new_grid| {
+                fix_traces_pt2(
+                    to_visit,
+                    &new_grid,
+                    (r, c + 1),
+                    (0, 1),
+                    visited,
+                )
+            });
+            if !left_res.is_none() {
+                return left_res;
+            }
+
+            let up_res = place(grid, (r, c), 'J').and_then(|new_grid| {
+                fix_traces_pt2(to_visit, &new_grid, (r - 1, c), (-1, 0), visited)
+            });
+            if !up_res.is_none() {
+                return up_res;
+            }
+
+            let right_res = place(grid, (r, c), '7').and_then(|new_grid| {
+                fix_traces_pt2(to_visit, &new_grid, (r + 1, c), (1, 0), visited)
+            });
+            if !right_res.is_none() {
+                return right_res;
+            }
+        }
+
+        _ => panic!("Forbidden direction"),
+    }
 
     None
 }
 
+fn place(grid: &Grid, (r, c): (usize, usize), piece: char) -> Option<Grid> {
+    let mut new_grid = grid.clone();
+    new_grid.data[r][c] = piece;
+    fix_traces_pt1(new_grid)
+}
+
 fn solve_pt1(broken_grid: Grid) -> usize {
     let padded_grid = pad_grid(&broken_grid);
-    let padded_fixed_traces = fix_traces_pt1(padded_grid);
+    let padded_fixed_traces = fix_traces_pt1(padded_grid).unwrap();
     let fixed_traces = unpad_grid(&padded_fixed_traces);
     find_cost(&fixed_traces)
 }
@@ -86,7 +310,7 @@ fn find_cost(grid: &Grid) -> usize {
         .sum()
 }
 
-fn fix_traces_pt1(mut padded_grid: Grid) -> Grid {
+fn fix_traces_pt1(mut padded_grid: Grid) -> Option<Grid> {
     // let candidates = (1..(p_n_rows - 1))
     //     .flat_map(|pr| (1..(p_n_cols - 1)).map(move |pc| (pr, pc)))
     //     .filter(|&(pr, pc)| padded_grid[pr][pc] == '.');
@@ -155,7 +379,9 @@ fn fix_traces_pt1(mut padded_grid: Grid) -> Grid {
                     ('.', c) => c,
                     (c, '.') => c,
                     (a, b) => {
-                        assert_eq!(a, b);
+                        if a != b {
+                            return None;
+                        }
                         a
                     }
                 };
@@ -170,7 +396,7 @@ fn fix_traces_pt1(mut padded_grid: Grid) -> Grid {
     }
 
     debug!("{padded_grid:?}");
-    padded_grid
+    Some(padded_grid)
 }
 
 fn parse(input: &str) -> Grid {
@@ -276,7 +502,7 @@ L..7..
 ...#..";
 
         // When
-        let actual = unpad_grid(&fix_traces_pt1(pad_grid(&parse(input))));
+        let actual = unpad_grid(&fix_traces_pt1(pad_grid(&parse(input))).unwrap());
 
         // Then
 
@@ -310,7 +536,7 @@ L...#...-.
 ..........";
 
         // When
-        let actual = unpad_grid(&fix_traces_pt1(pad_grid(&parse(input))));
+        let actual = unpad_grid(&fix_traces_pt1(pad_grid(&parse(input))).unwrap());
 
         // Then
 
