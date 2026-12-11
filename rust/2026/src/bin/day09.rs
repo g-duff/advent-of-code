@@ -1,4 +1,4 @@
-use std::collections::{HashSet};
+use std::collections::HashSet;
 use std::{fmt, fs, str};
 
 use env_logger::Env;
@@ -22,11 +22,9 @@ fn main() {
     let pt1 = solve_pt1(grid.clone());
     info!("Part 1: {pt1}");
 
-
     let pt2 = solve_pt2(grid.clone());
     info!("Part 2: {pt2}");
 }
-
 
 fn solve_pt2(broken_grid: Grid) -> usize {
     let padded_grid = pad_grid(&broken_grid);
@@ -35,10 +33,7 @@ fn solve_pt2(broken_grid: Grid) -> usize {
     find_cost(&fixed_traces)
 }
 
-
-
 fn fix_traces_pt2(mut padded_grid: Grid) -> Option<Grid> {
-
     padded_grid = fix_traces_pt1(padded_grid);
 
     // At this point, we know no remaining positions can be deteministically fixed
@@ -50,11 +45,11 @@ fn fix_traces_pt2(mut padded_grid: Grid) -> Option<Grid> {
         .collect::<Vec<_>>();
 
     if positions_to_fix.is_empty() {
-        return Some(padded_grid)
+        return Some(padded_grid);
     }
 
-    if positions_to_fix.iter().all(|&(c, _,_,_)| c==0) {
-        return None
+    if positions_to_fix.iter().all(|&(c, _, _, _)| c == 0) {
+        return None;
     }
 
     positions_to_fix.sort_by_key(|a| a.0);
@@ -68,53 +63,54 @@ fn fix_traces_pt2(mut padded_grid: Grid) -> Option<Grid> {
 
         match gridback {
             Some(gg) => {
-            if check_single_loop(&gg) {
-                return Some(gg)
-            } else {
-                continue
-            }},
-            None => continue
+                if check_single_loop(&gg) {
+                    return Some(gg);
+                } else {
+                    continue;
+                }
+            }
+            None => continue,
         }
-
-    };
+    }
     None
 }
 
 fn check_single_loop(grid: &Grid) -> bool {
-
-    let mut r: i32 =1;
-    let mut c: i32 =1;
+    let mut r: i32 = 1;
+    let mut c: i32 = 1;
 
     let mut dr: i32 = 0;
     let mut dc: i32 = 1;
 
-    let must_visit_count: usize = grid.data.iter().map(|rows| rows.iter().filter(move |&c| c != &'#').count()).sum();
+    let must_visit_count: usize = grid
+        .data
+        .iter()
+        .map(|rows| rows.iter().filter(move |&c| c != &'#').count())
+        .sum();
 
     let mut visited: HashSet<(i32, i32)> = HashSet::new();
 
-    while !visited.contains(&(r,c)) {
-        visited.insert((r,c));
+    while !visited.contains(&(r, c)) {
+        visited.insert((r, c));
 
-        r+=dr;
-        c+=dc;
+        r += dr;
+        c += dc;
 
-(dr, dc) = match (grid.data[r as usize][c as usize], dr, dc) {
-    ('|', -1, 0) => (-1, 0),
-    ('|', 1, 0)  => (1, 0),
-    ('-', 0, 1)  => (0, 1),
-    ('-', 0, -1) => (0, -1),
-    ('L', 1, 0)  => (0, 1),
-    ('L', 0, -1) => (-1, 0),
-    ('J', 1, 0)  => (0, -1),
-    ('J', 0, 1)  => (-1, 0),
-    ('7', 0, 1)  => (1, 0),
-    ('7', -1, 0) => (0, -1),
-    ('F', -1, 0) => (0, 1),
-    ('F', 0, -1) => (1, 0),
-    _ => return false,
-};
-
-
+        (dr, dc) = match (grid.data[r as usize][c as usize], dr, dc) {
+            ('|', -1, 0) => (-1, 0),
+            ('|', 1, 0) => (1, 0),
+            ('-', 0, 1) => (0, 1),
+            ('-', 0, -1) => (0, -1),
+            ('L', 1, 0) => (0, 1),
+            ('L', 0, -1) => (-1, 0),
+            ('J', 1, 0) => (0, -1),
+            ('J', 0, 1) => (-1, 0),
+            ('7', 0, 1) => (1, 0),
+            ('7', -1, 0) => (0, -1),
+            ('F', -1, 0) => (0, 1),
+            ('F', 0, -1) => (1, 0),
+            _ => return false,
+        };
     }
 
     must_visit_count == visited.len()
@@ -434,25 +430,19 @@ L...#...-.
         assert_eq!(actual, 1853455);
     }
 
-
     #[test]
     fn test_single_loop_true() {
-
-    let input = 
-    "F-7
+        let input = "F-7
 |#|
 L-J";
-    assert!(check_single_loop(&parse(input)));
-
+        assert!(check_single_loop(&parse(input)));
     }
 
     #[test]
     fn test_single_loop_false() {
-let input = 
-"F7F7
-LJLJ" ;
+        let input = "F7F7
+LJLJ";
 
-    assert!(!check_single_loop(&parse(input)));
-
+        assert!(!check_single_loop(&parse(input)));
     }
 }
