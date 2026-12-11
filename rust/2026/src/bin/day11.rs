@@ -1,4 +1,5 @@
-use std::{fs, str};
+use std::range::RangeInclusive;
+use std::{cmp, fs, str};
 
 use anyhow::{Context, Error, Result, anyhow, bail};
 
@@ -21,6 +22,60 @@ fn main() -> Result<()> {
     info!("Part 1: {pt1}");
 
     Ok(())
+}
+
+fn solve_pt2(instructions: &[Instruction]) -> usize {
+    let mut ranges: Vec<RangeInclusive<i64>> = vec![RangeInclusive {
+        start: 2026,
+        last: 2026,
+    }];
+
+    for instruction in instructions.iter().rev() {
+        let ranges = match instruction.condition {
+            Condition::Pass {} => {
+                ranges
+                    .into_iter()
+                    .map(|r| invert_instruction_on_range(instruction, r))
+                    .collect()
+            }
+            Condition::GreaterThan { x } => {
+                let y = x - instruction.offset;
+
+                 ranges
+                    .into_iter()
+                    .map(|r| {
+                        if r.contains(&y) {
+                            invert_instruction_on_range(instruction, r)
+                        } else {
+                            invert_instruction_on_range(instruction, r)
+                        }
+                    })
+                    .collect()
+            }
+            Condition::LessThan {} => {
+                 ranges
+                    .into_iter()
+                    .map(|r| invert_instruction_on_range(instruction, r))
+                    .collect()
+            }
+        };
+    }
+    0
+}
+
+fn invert_instruction_on_range(
+    instruction: &Instruction,
+    RangeInclusive { start, last }: RangeInclusive<i64>,
+) -> RangeInclusive<i64> {
+    let next_marker_a = instruction.reverse(start);
+    let next_marker_b = instruction.reverse(last);
+    let next_start = cmp::min(next_marker_a, next_marker_b);
+    let next_last = cmp::max(next_marker_a, next_marker_b);
+
+    RangeInclusive {
+        start: next_start,
+        last: next_last,
+    }
 }
 
 //
@@ -47,6 +102,10 @@ impl Instruction {
         } else {
             a
         }
+    }
+
+    fn reverse(&self, a: i64) -> i64 {
+        self.coefficient * (a - self.offset)
     }
 }
 
