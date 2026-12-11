@@ -21,6 +21,9 @@ fn main() -> Result<()> {
         .fold(2026, |acc, instruction| instruction.apply(acc));
     info!("Part 1: {pt1}");
 
+    let pt2 = solve_pt2(&instructions);
+    info!("Part 2: {pt2}");
+
     Ok(())
 }
 
@@ -31,52 +34,45 @@ fn solve_pt2(instructions: &[Instruction]) -> usize {
     }];
 
     for instruction in instructions.iter().rev() {
-        let ranges = match instruction.condition {
-            Condition::Pass {} => {
-                ranges
-                    .into_iter()
-                    .map(|r| invert_instruction_on_range(instruction, r))
-                    .collect()
-            }
-            Condition::GreaterThan { x } => {
-                let y = x - instruction.offset;
+        let ranges_with_inverted_applied: Vec<RangeInclusive<i64>> = ranges.iter().map(|range| instruction.invert_instruction_on_range(range)).collect();
+        ranges = match instruction.condition {
+            Condition::Pass {} => ranges_with_inverted_applied,
+            _ => {
+                let ranges_to_keep: Vec<RangeInclusive<i64>> = ranges_with_inverted_applied
+                    .iter()
+                    .copied()
+                    .filter(|range| instruction.condition.predicate(&range.start) || instruction.condition.predicate(&range.last))
+                    .map(|range| {
+                        match instruction.condition {
+                            Condition::GreaterThan { x }  => {
+                                if range.contains(&x) {
+                                    RangeInclusive { start: x+1, last: range.last }
+                                } else {
+                                    range
+                                }
 
-                 ranges
-                    .into_iter()
-                    .map(|r| {
-                        if r.contains(&y) {
-                            invert_instruction_on_range(instruction, r)
-                        } else {
-                            invert_instruction_on_range(instruction, r)
+                            }
+                            Condition::LessThan { x } => {
+                                if range.contains(&x) {
+                                    RangeInclusive { start: range.start, last: x-1 }
+                                } else {
+                                    range
+                                }
+                            }
+                            _ => panic!("Unreachable"),
                         }
                     })
-                    .collect()
+                    .collect();
+
+                vec![]
             }
-            Condition::LessThan {} => {
-                 ranges
-                    .into_iter()
-                    .map(|r| invert_instruction_on_range(instruction, r))
-                    .collect()
-            }
-        };
+        }
+
+            
     }
     0
 }
 
-fn invert_instruction_on_range(
-    instruction: &Instruction,
-    RangeInclusive { start, last }: RangeInclusive<i64>,
-) -> RangeInclusive<i64> {
-    let next_marker_a = instruction.reverse(start);
-    let next_marker_b = instruction.reverse(last);
-    let next_start = cmp::min(next_marker_a, next_marker_b);
-    let next_last = cmp::max(next_marker_a, next_marker_b);
-
-    RangeInclusive {
-        start: next_start,
-        last: next_last,
-    }
-}
 
 //
 // Strucs
@@ -104,9 +100,25 @@ impl Instruction {
         }
     }
 
-    fn reverse(&self, a: i64) -> i64 {
-        self.coefficient * (a - self.offset)
+    fn invert(&self, a: i64) -> i64 {
+        (a - self.offset) * self.coefficient
     }
+
+fn invert_instruction_on_range(
+    &self,
+    RangeInclusive { start, last }: &RangeInclusive<i64>,
+) -> RangeInclusive<i64> {
+    let next_marker_a = self.invert(*start);
+    let next_marker_b = self.invert(*last);
+    let next_start = cmp::min(next_marker_a, next_marker_b);
+    let next_last = cmp::max(next_marker_a, next_marker_b);
+
+    RangeInclusive {
+        start: next_start,
+        last: next_last,
+    }
+}
+
 }
 
 impl Condition {
