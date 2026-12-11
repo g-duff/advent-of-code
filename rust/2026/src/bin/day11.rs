@@ -4,13 +4,13 @@ use std::{cmp, fs, str};
 use anyhow::{Context, Error, Result, anyhow, bail};
 
 use env_logger::Env;
-use log::{debug, info, trace};
+use log::{debug, info};
 
 fn main() -> Result<()> {
     let env = Env::default().filter_or("LOG_LEVEL", "info");
     env_logger::init_from_env(env);
 
-    let input = fs::read_to_string("./data/day11.input").unwrap();
+    let input = fs::read_to_string("./data/day11.example").unwrap();
     let instructions: Vec<Instruction> = input
         .lines()
         .map(|line| line.parse())
@@ -33,46 +33,103 @@ fn solve_pt2(instructions: &[Instruction]) -> usize {
         last: 2026,
     }];
 
-    for instruction in instructions.iter().rev() {
-        let ranges_with_inverted_applied: Vec<RangeInclusive<i64>> = ranges.iter().map(|range| instruction.invert_instruction_on_range(range)).collect();
+    for (count, instruction) in instructions.iter().enumerate().rev() {
+        debug!("Instruction: {count}");
+        let ranges_with_inverted_applied: Vec<RangeInclusive<i64>> = ranges
+            .iter()
+            .map(|range| instruction.invert_instruction_on_range(range))
+            .collect();
         ranges = match instruction.condition {
             Condition::Pass {} => ranges_with_inverted_applied,
             _ => {
-                let ranges_to_keep: Vec<RangeInclusive<i64>> = ranges_with_inverted_applied
+                let ranges_to_keep = ranges_with_inverted_applied
                     .iter()
                     .copied()
-                    .filter(|range| instruction.condition.predicate(&range.start) || instruction.condition.predicate(&range.last))
-                    .map(|range| {
-                        match instruction.condition {
-                            Condition::GreaterThan { x }  => {
-                                if range.contains(&x) {
-                                    RangeInclusive { start: x+1, last: range.last }
-                                } else {
-                                    range
-                                }
-
-                            }
-                            Condition::LessThan { x } => {
-                                if range.contains(&x) {
-                                    RangeInclusive { start: range.start, last: x-1 }
-                                } else {
-                                    range
-                                }
-                            }
-                            _ => panic!("Unreachable"),
-                        }
+                    .filter(|range| {
+                        instruction.condition.predicate(&range.start)
+                            || instruction.condition.predicate(&range.last)
                     })
-                    .collect();
+                    .map(|range| match instruction.condition {
+                        Condition::GreaterThan { x } => {
+                            if range.contains(&x) {
+                                RangeInclusive {
+                                    start: x + 1,
+                                    last: range.last,
+                                }
+                            } else {
+                                range
+                            }
+                        }
+                        Condition::LessThan { x } => {
+                            if range.contains(&x) {
+                                RangeInclusive {
+                                    start: range.start,
+                                    last: x - 1,
+                                }
+                            } else {
+                                range
+                            }
+                        }
+                        _ => panic!("Unreachable"),
+                    });
 
-                vec![]
+                let ranges_from_before = ranges
+                    .iter()
+                    .copied()
+                    .filter(|range| {
+                        !instruction.condition.predicate(&range.start)
+                            || !instruction.condition.predicate(&range.last)
+                    })
+                    .map(|range| match instruction.condition {
+                        Condition::GreaterThan { x } => {
+                            if range.contains(&x) {
+                                RangeInclusive {
+                                    start: range.start,
+                                    last: x,
+                                }
+                            } else {
+                                range
+                            }
+                        }
+                        Condition::LessThan { x } => {
+                            if range.contains(&x) {
+                                RangeInclusive {
+                                    start: x,
+                                    last: range.last,
+                                }
+                            } else {
+                                range
+                            }
+                        }
+                        _ => panic!("Unreachable"),
+                    });
+
+                let unmerged_ranges: Vec<_> = ranges_from_before.chain(ranges_to_keep).collect();
+                merge_ranges(unmerged_ranges)
             }
-        }
-
-            
+        };
     }
-    0
+    ranges.iter().map(|r| (r.last - r.start + 1) as usize).sum()
 }
 
+fn merge_ranges(mut unmerged_ranges: Vec<RangeInclusive<i64>>) -> Vec<RangeInclusive<i64>> {
+    unmerged_ranges.sort_by_key(|r| r.start);
+    let mut umi = unmerged_ranges.iter();
+    let mut new_ranges: Vec<RangeInclusive<i64>> = vec![*umi.next().unwrap()];
+
+    for &r in umi {
+        let mut nr = new_ranges.pop().unwrap();
+        if nr.last + 1 >= r.start {
+            nr.last = r.last;
+            new_ranges.push(nr);
+        } else {
+            new_ranges.push(nr);
+            new_ranges.push(r);
+        }
+    }
+
+    new_ranges
+}
 
 //
 // Strucs
@@ -104,21 +161,20 @@ impl Instruction {
         (a - self.offset) * self.coefficient
     }
 
-fn invert_instruction_on_range(
-    &self,
-    RangeInclusive { start, last }: &RangeInclusive<i64>,
-) -> RangeInclusive<i64> {
-    let next_marker_a = self.invert(*start);
-    let next_marker_b = self.invert(*last);
-    let next_start = cmp::min(next_marker_a, next_marker_b);
-    let next_last = cmp::max(next_marker_a, next_marker_b);
+    fn invert_instruction_on_range(
+        &self,
+        RangeInclusive { start, last }: &RangeInclusive<i64>,
+    ) -> RangeInclusive<i64> {
+        let next_marker_a = self.invert(*start);
+        let next_marker_b = self.invert(*last);
+        let next_start = cmp::min(next_marker_a, next_marker_b);
+        let next_last = cmp::max(next_marker_a, next_marker_b);
 
-    RangeInclusive {
-        start: next_start,
-        last: next_last,
+        RangeInclusive {
+            start: next_start,
+            last: next_last,
+        }
     }
-}
-
 }
 
 impl Condition {
@@ -245,7 +301,7 @@ acc = acc + -359";
     }
 
     #[test]
-    fn test_evaltuation() -> Result<()> {
+    fn test_pt1() -> Result<()> {
         // Given
         let instructions: Vec<Instruction> = INPUT
             .lines()
@@ -258,6 +314,21 @@ acc = acc + -359";
             .fold(2026, |acc, instruction| instruction.apply(acc));
 
         assert_eq!(res, 3545);
+        Ok(())
+    }
+
+    #[test]
+    fn test_pt2() -> Result<()> {
+        // Given
+        let instructions: Vec<Instruction> = INPUT
+            .lines()
+            .map(|line| line.parse())
+            .collect::<Result<_>>()?;
+
+        // When
+        let res = solve_pt2(&instructions);
+
+        assert_eq!(res, 40);
         Ok(())
     }
 }
