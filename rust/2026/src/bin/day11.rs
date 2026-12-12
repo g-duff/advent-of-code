@@ -10,7 +10,7 @@ fn main() -> Result<()> {
     let env = Env::default().filter_or("LOG_LEVEL", "info");
     env_logger::init_from_env(env);
 
-    let input = fs::read_to_string("./data/day11.example").unwrap();
+    let input = fs::read_to_string("./data/day11.input").unwrap();
     let instructions: Vec<Instruction> = input
         .lines()
         .map(|line| line.parse())
@@ -35,79 +35,15 @@ fn solve_pt2(instructions: &[Instruction]) -> usize {
 
     for (count, instruction) in instructions.iter().enumerate().rev() {
         debug!("Instruction: {count}");
-        let ranges_with_inverted_applied: Vec<RangeInclusive<i64>> = ranges
+        let ranges_not_transformed = ranges
+            .iter()
+            .filter_map(|range| instruction.condition.false_part(range));
+        let ranges_transformed = ranges
             .iter()
             .map(|range| instruction.invert_instruction_on_range(range))
-            .collect();
-        ranges = match instruction.condition {
-            Condition::Pass {} => ranges_with_inverted_applied,
-            _ => {
-                let ranges_to_keep = ranges_with_inverted_applied
-                    .iter()
-                    .copied()
-                    .filter(|range| {
-                        instruction.condition.predicate(&range.start)
-                            || instruction.condition.predicate(&range.last)
-                    })
-                    .map(|range| match instruction.condition {
-                        Condition::GreaterThan { x } => {
-                            if range.contains(&x) {
-                                RangeInclusive {
-                                    start: x + 1,
-                                    last: range.last,
-                                }
-                            } else {
-                                range
-                            }
-                        }
-                        Condition::LessThan { x } => {
-                            if range.contains(&x) {
-                                RangeInclusive {
-                                    start: range.start,
-                                    last: x - 1,
-                                }
-                            } else {
-                                range
-                            }
-                        }
-                        _ => panic!("Unreachable"),
-                    });
-
-                let ranges_from_before = ranges
-                    .iter()
-                    .copied()
-                    .filter(|range| {
-                        !instruction.condition.predicate(&range.start)
-                            || !instruction.condition.predicate(&range.last)
-                    })
-                    .map(|range| match instruction.condition {
-                        Condition::GreaterThan { x } => {
-                            if range.contains(&x) {
-                                RangeInclusive {
-                                    start: range.start,
-                                    last: x,
-                                }
-                            } else {
-                                range
-                            }
-                        }
-                        Condition::LessThan { x } => {
-                            if range.contains(&x) {
-                                RangeInclusive {
-                                    start: x,
-                                    last: range.last,
-                                }
-                            } else {
-                                range
-                            }
-                        }
-                        _ => panic!("Unreachable"),
-                    });
-
-                let unmerged_ranges: Vec<_> = ranges_from_before.chain(ranges_to_keep).collect();
-                merge_ranges(unmerged_ranges)
-            }
-        };
+            .filter_map(|range| instruction.condition.true_part(&range));
+        let unmerged_ranges: Vec<_> = ranges_not_transformed.chain(ranges_transformed).collect();
+        ranges = merge_ranges(unmerged_ranges);
     }
     ranges.iter().map(|r| (r.last - r.start + 1) as usize).sum()
 }
@@ -118,13 +54,17 @@ fn merge_ranges(mut unmerged_ranges: Vec<RangeInclusive<i64>>) -> Vec<RangeInclu
     let mut new_ranges: Vec<RangeInclusive<i64>> = vec![*umi.next().unwrap()];
 
     for &r in umi {
-        let mut nr = new_ranges.pop().unwrap();
-        if nr.last + 1 >= r.start {
-            nr.last = r.last;
-            new_ranges.push(nr);
-        } else {
-            new_ranges.push(nr);
-            new_ranges.push(r);
+        let next = new_ranges.last_mut().and_then(|nr| {
+            if nr.last + 1 >= r.start {
+                nr.last = cmp::max(r.last, nr.last);
+                None
+            } else {
+                Some(r)
+            }
+        });
+
+        if let Some(n) = next {
+            new_ranges.push(n);
         }
     }
 
@@ -184,6 +124,42 @@ impl Condition {
             Condition::LessThan { x } => a < x,
             Condition::Pass {} => true,
         }
+    }
+
+    fn true_part(&self, range: &RangeInclusive<i64>) -> Option<RangeInclusive<i64>> {
+        match self {
+            Condition::Pass {} => Some(*range),
+            Condition::GreaterThan { x } => {
+                let start = cmp::max(x + 1, range.start);
+                non_empty(start, range.last)
+            }
+            Condition::LessThan { x } => {
+                let last = cmp::min(x - 1, range.last);
+                non_empty(range.start, last)
+            }
+        }
+    }
+
+    fn false_part(&self, range: &RangeInclusive<i64>) -> Option<RangeInclusive<i64>> {
+        match self {
+            Condition::Pass {} => None,
+            Condition::GreaterThan { x } => {
+                let last = cmp::min(*x, range.last);
+                non_empty(range.start, last)
+            }
+            Condition::LessThan { x } => {
+                let start = cmp::max(*x, range.start);
+                non_empty(start, range.last)
+            }
+        }
+    }
+}
+
+fn non_empty(start: i64, last: i64) -> Option<RangeInclusive<i64>> {
+    if start <= last {
+        Some(RangeInclusive { start, last })
+    } else {
+        None
     }
 }
 
@@ -330,5 +306,105 @@ acc = acc + -359";
 
         assert_eq!(res, 40);
         Ok(())
+    }
+
+    fn range(start: i64, last: i64) -> RangeInclusive<i64> {
+        RangeInclusive { start, last }
+    }
+
+    #[test]
+    fn test_non_empty_accepts_single_value_and_rejects_reversed() {
+        assert_eq!(non_empty(5, 5), Some(range(5, 5)));
+        assert_eq!(non_empty(5, 9), Some(range(5, 9)));
+        assert_eq!(non_empty(6, 5), None);
+    }
+
+    #[test]
+    fn test_pass_condition_is_all_true_and_never_false() {
+        let condition = Condition::Pass {};
+        let target = range(10, 20);
+
+        assert_eq!(condition.true_part(&target), Some(target));
+        assert_eq!(condition.false_part(&target), None);
+    }
+
+    #[test]
+    fn test_greater_than_straddling_range_splits_at_threshold() {
+        let condition = Condition::GreaterThan { x: 1554 };
+        let target = range(1540, 1560);
+
+        assert_eq!(condition.true_part(&target), Some(range(1555, 1560)));
+        assert_eq!(condition.false_part(&target), Some(range(1540, 1554)));
+    }
+
+    #[test]
+    fn test_greater_than_range_entirely_below_threshold_is_all_false() {
+        let condition = Condition::GreaterThan { x: 1554 };
+        let target = range(1500, 1520);
+
+        assert_eq!(condition.true_part(&target), None);
+        assert_eq!(condition.false_part(&target), Some(target));
+    }
+
+    #[test]
+    fn test_greater_than_range_entirely_above_threshold_is_all_true() {
+        let condition = Condition::GreaterThan { x: 1554 };
+        let target = range(1600, 1700);
+
+        assert_eq!(condition.true_part(&target), Some(target));
+        assert_eq!(condition.false_part(&target), None);
+    }
+
+    #[test]
+    fn test_greater_than_threshold_value_itself_is_false() {
+        let condition = Condition::GreaterThan { x: 1554 };
+
+        let on_threshold = range(1554, 1554);
+        assert_eq!(condition.true_part(&on_threshold), None);
+        assert_eq!(condition.false_part(&on_threshold), Some(on_threshold));
+
+        let just_above = range(1555, 1555);
+        assert_eq!(condition.true_part(&just_above), Some(just_above));
+        assert_eq!(condition.false_part(&just_above), None);
+    }
+
+    #[test]
+    fn test_less_than_straddling_range_splits_at_threshold() {
+        let condition = Condition::LessThan { x: 460 };
+        let target = range(440, 480);
+
+        assert_eq!(condition.true_part(&target), Some(range(440, 459)));
+        assert_eq!(condition.false_part(&target), Some(range(460, 480)));
+    }
+
+    #[test]
+    fn test_less_than_range_entirely_above_threshold_is_all_false() {
+        let condition = Condition::LessThan { x: 460 };
+        let target = range(500, 520);
+
+        assert_eq!(condition.true_part(&target), None);
+        assert_eq!(condition.false_part(&target), Some(target));
+    }
+
+    #[test]
+    fn test_less_than_range_entirely_below_threshold_is_all_true() {
+        let condition = Condition::LessThan { x: 460 };
+        let target = range(400, 420);
+
+        assert_eq!(condition.true_part(&target), Some(target));
+        assert_eq!(condition.false_part(&target), None);
+    }
+
+    #[test]
+    fn test_less_than_threshold_value_itself_is_false() {
+        let condition = Condition::LessThan { x: 460 };
+
+        let on_threshold = range(460, 460);
+        assert_eq!(condition.true_part(&on_threshold), None);
+        assert_eq!(condition.false_part(&on_threshold), Some(on_threshold));
+
+        let just_below = range(459, 459);
+        assert_eq!(condition.true_part(&just_below), Some(just_below));
+        assert_eq!(condition.false_part(&just_below), None);
     }
 }
